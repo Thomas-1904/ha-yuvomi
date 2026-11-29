@@ -33,7 +33,20 @@ EXPAND = {
 DAY, TIME = "2026-01-05", "2026-01-05T08:00"
 CASES: list[tuple[str, str, dict]] = [
     ("post", "/api/v1/tasks", {"title": "x", "assigned_to": [2], "due_date": DAY, "due_time": "08:00", "priority": "high", "points": 3}),
-    ("patch", "/api/v1/tasks/{id}/status", {"status": "done"}),
+    ("patch", "/api/v1/tasks/{id}/status", {"status": "done", "done_by_user_id": 2}),
+    # editing a to-do echoes the stored task with the changes on top (todo.py)
+    ("put", "/api/v1/tasks/{id}", {
+        "title": "x", "description": "", "category": "household", "priority": "none", "status": "open",
+        "start_date": DAY, "due_date": DAY, "due_time": "08:00", "assigned_to": 2, "tags": ["a"], "is_recurring": 1,
+        "recurrence_rule": "FREQ=WEEKLY", "recurrence_from_completion": 0, "points": 3, "visibility": "all",
+        "countdown": 0, "locked": 0, "rotation_mode": "round_robin", "rotation_pool": [1, 2], "subtasks": [7],
+    }),
+    # editing an event echoes the stored event with the changes on top (calendar.py)
+    ("put", "/api/v1/calendar/{id}", {
+        "title": "x", "description": None, "location": None, "start_datetime": TIME, "end_datetime": TIME,
+        "all_day": False, "color": "#AABBCC", "assigned_to": 2, "recurrence_rule": None, "local_calendar_id": 1,
+    }),
+    ("put", "/api/v1/calendar/{id}", {"title": "x", "start_datetime": DAY, "end_datetime": DAY, "all_day": True}),
     ("post", "/api/v1/shopping/{listId}/items", {"name": "Milch", "quantity": "2", "category": "Milchprodukte"}),
     ("patch", "/api/v1/shopping/items/{itemId}", {"is_checked": True}),
     ("post", "/api/v1/shopping/{listId}/import-meal-plan", {"from": DAY, "to": DAY}),
