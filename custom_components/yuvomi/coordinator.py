@@ -89,6 +89,8 @@ class YuvomiData:
     vitals: list[dict[str, Any]] = field(default_factory=list)
     prevention_due: list[dict[str, Any]] = field(default_factory=list)
     nutrition: dict[str, Any] = field(default_factory=dict)
+    # Yuvomi 2.98+: active availability status per member id (expired ones are left out by Yuvomi)
+    availability: dict[int, dict[str, Any]] = field(default_factory=dict)
     modules_ok: dict[str, bool] = field(default_factory=dict)
     version: str | None = None
 
@@ -301,8 +303,14 @@ class YuvomiCoordinator(DataUpdateCoordinator[YuvomiData]):
             n = unwrap(await self._opt("health", d, "/api/v1/health/nutrition/summary"))
             d.nutrition = n if isinstance(n, dict) else {}
 
+        async def availability() -> None:
+            if not full and prev.modules_ok.get("availability") is False:
+                return  # Yuvomi before 2.98 – ask again only with the next full refresh
+            rows = as_list(await self._opt("availability", d, "/api/v1/availability"))
+            d.availability = {int(r["user_id"]): r for r in rows if str(r.get("user_id", "")).isdigit()}
+
         # Fast part: every cycle – what the family changes during the day
-        jobs: list[Any] = [dashboard()]
+        jobs: list[Any] = [dashboard(), availability()]
         if self.on("tasks"):
             jobs.append(tasks())
         if self.on("shopping"):

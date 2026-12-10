@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import Any
 
 import voluptuous as vol
@@ -352,6 +353,40 @@ def register_services(hass: HomeAssistant) -> None:
     async def check_note_item(call: ServiceCall) -> None:
         c = _coordinator(hass, call)
         await _run(c, "PATCH", f"/api/v1/notes/{call.data['note_id']}/check", {"line": call.data["line"], "checked": call.data.get("checked", True)})
+
+    # --- Verfügbarkeit (Yuvomi 2.98+, immer der Status des API-Schlüssel-Kontos) ---
+    async def set_availability(call: ServiceCall) -> None:
+        c = _coordinator(hass, call)
+        now = dt_util.utcnow()
+        if "until" in call.data:
+            until = call.data["until"]
+            if until.tzinfo is None:  # a time without zone is meant in the HA time zone
+                until = until.replace(tzinfo=dt_util.get_default_time_zone())
+            until = dt_util.as_utc(until)
+        elif "duration" in call.data:
+            until = now + call.data["duration"]
+        else:  # until midnight, like the app's default
+            until = dt_util.as_utc(dt_util.start_of_local_day() + timedelta(days=1))
+        if until <= now + timedelta(minutes=1) or until > now + timedelta(days=30):
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="availability_expiry")
+        body = {
+            "state": call.data["state"],
+            "note": call.data.get("note") or None,
+            "expires_at": until.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        }
+        await _run(c, "PUT", "/api/v1/availability", body)
+
+    async def clear_availability(call: ServiceCall) -> None:
+        c = _coordinator(hass, call)
+        await _run(c, "DELETE", "/api/v1/availability")
+
+    reg("set_availability", set_availability, {
+        vol.Required("state"): vol.In(["available", "busy", "do_not_disturb", "away"]),
+        vol.Optional("note"): vol.All(cv.string, vol.Length(max=200)),
+        vol.Exclusive("duration", "expiry"): cv.positive_time_period,
+        vol.Exclusive("until", "expiry"): cv.datetime,
+    })
+    reg("clear_availability", clear_availability, {})
 
     reg("reward_bonus", reward_bonus, {vol.Required("user_id"): vol.Coerce(int), vol.Required("points"): vol.All(vol.Coerce(int), vol.Range(min=-1000000, max=1000000), vol.NotIn([0])), vol.Optional("reason"): cv.string})
     reg("redeem_reward", redeem_reward, {vol.Required("catalog_id"): vol.Coerce(int), vol.Optional("user_id"): vol.Coerce(int)})

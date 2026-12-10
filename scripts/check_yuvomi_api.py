@@ -70,6 +70,7 @@ CASES: list[tuple[str, str, dict]] = [
     ("post", "/api/v1/budget/loans/{id}/payments", {"paid_date": DAY, "amount": 12.5}),
     ("post", "/api/v1/health/vitals", {"type": "weight", "value": 80.0, "measured_at": TIME}),
     ("post", "/api/v1/health/medications/{id}/logs", {"status": "taken", "taken_at": TIME, "stock_deduct": 1.0}),
+    ("put", "/api/v1/availability", {"state": "busy", "note": None, "expires_at": "2026-01-05T08:00:00Z"}),
     ("post", "/api/v1/notifications/channels", {"provider": "webhook", "name": "Home Assistant", "enabled": True, "config": {"baseUrl": "https://ha.example/api/webhook/x"}}),
     ("put", "/api/v1/notifications/channels/{id}", {"provider": "webhook", "name": "Home Assistant", "enabled": True, "config": {"baseUrl": "https://ha.example/api/webhook/x"}}),
 ]

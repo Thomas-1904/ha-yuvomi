@@ -4,6 +4,11 @@ All notable changes to this integration. Versions follow `MAJOR.MINOR.PATCH`.
 
 ## Unreleased
 
+### Added
+- **Availability (Yuvomi 2.98+).** Yuvomi lets family members share a status – available, busy, do not disturb or away – with a note and an end time. The integration now shows it as one sensor per member (*Availability Sam*), with the note and the end time as attributes; an expired status clears itself. Use it in automations, e.g. no voice announcements for someone on *Do not disturb*.
+- **New services `yuvomi.set_availability` and `yuvomi.clear_availability`** set or clear your own status from Home Assistant – e.g. *busy* while the phone is in focus mode, cleared when you get home. Yuvomi only lets you change your own status, so they act on the account the API token belongs to.
+- Needs no module switch and costs one request per cycle. On Yuvomi versions before 2.98 the sensors are simply not created and the integration asks again only every 10 minutes.
+
 ## 0.6.0 – 2026-11-23
 
 ### Changed

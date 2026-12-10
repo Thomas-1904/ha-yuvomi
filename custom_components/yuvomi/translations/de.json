@@ -91,6 +91,14 @@
         "schedule": "Schichtplan (experimentell)",
         "health": "Gesundheit (Medikamente, Vitalwerte, Vorsorge) (experimentell)"
       }
+    },
+    "availability_state": {
+      "options": {
+        "available": "Verfügbar",
+        "busy": "Beschäftigt",
+        "do_not_disturb": "Nicht stören",
+        "away": "Abwesend"
+      }
     }
   },
   "entity": {
@@ -255,6 +263,16 @@
       },
       "leaderboard": {
         "name": "Rangliste"
+      },
+      "availability": {
+        "name": "Verfügbarkeit",
+        "state": {
+          "available": "Verfügbar",
+          "busy": "Beschäftigt",
+          "do_not_disturb": "Nicht stören",
+          "away": "Abwesend",
+          "none": "Kein Status"
+        }
       }
     },
     "binary_sensor": {
@@ -1035,6 +1053,42 @@
           "description": "Nur bei mehreren Instanzen"
         }
       }
+    },
+    "set_availability": {
+      "name": "Verfügbarkeit setzen",
+      "description": "Setzt deinen Verfügbarkeitsstatus in Yuvomi (das Konto, zu dem der API-Schlüssel gehört). Alle im Haushalt sehen ihn, bis er abläuft. Benötigt Yuvomi 2.98 oder neuer.",
+      "fields": {
+        "state": {
+          "name": "Status",
+          "description": ""
+        },
+        "note": {
+          "name": "Notiz",
+          "description": "Optional, bis 200 Zeichen"
+        },
+        "duration": {
+          "name": "Dauer",
+          "description": "Wie lange der Status gilt"
+        },
+        "until": {
+          "name": "Bis",
+          "description": "Alternativ zur Dauer. Ohne beides: bis Mitternacht."
+        },
+        "config_entry_id": {
+          "name": "Instanz",
+          "description": "Nur bei mehreren Instanzen"
+        }
+      }
+    },
+    "clear_availability": {
+      "name": "Verfügbarkeit löschen",
+      "description": "Entfernt deinen Verfügbarkeitsstatus in Yuvomi.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Instanz",
+          "description": "Nur bei mehreren Instanzen"
+        }
+      }
     }
   },
   "issues": {
@@ -1103,6 +1157,9 @@
     },
     "worker_required": {
       "message": "In Yuvomi gibt es mehrere Haushaltshilfen – bitte worker_id angeben."
+    },
+    "availability_expiry": {
+      "message": "Der Status muss in der Zukunft und höchstens 30 Tage ab jetzt enden."
     }
   }
 }

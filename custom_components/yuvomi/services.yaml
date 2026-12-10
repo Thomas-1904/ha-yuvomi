@@ -934,3 +934,35 @@ sort_shopping:
       selector:
         config_entry:
           integration: yuvomi
+
+set_availability:
+  fields:
+    state:
+      required: true
+      selector:
+        select:
+          translation_key: availability_state
+          options:
+            - available
+            - busy
+            - do_not_disturb
+            - away
+    note:
+      selector:
+        text: {}
+    duration:
+      selector:
+        duration: {}
+    until:
+      selector:
+        datetime: {}
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: yuvomi
+clear_availability:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: yuvomi

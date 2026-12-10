@@ -86,6 +86,7 @@ Tested against real data: tasks, shopping lists, pantry, family calendar, meal p
 | Waste *(exp.)* | Calendar, next-collection sensors, today/tomorrow binary sensors |
 | Budget, loans, shared expenses *(exp.)* | Expenses/balance this month, per-account and subscription sensors, renew button, remaining loans, shared balance |
 | Rewards, notes, contacts, documents, shifts, health *(exp.)* | Pending redemptions, pinned notes, contacts, expiring documents, shift-plan calendar and shifts today, medications, prevention due, weight, blood pressure, calories today |
+| Availability *(Yuvomi 2.98+)* | One sensor per member: *Available*, *Busy*, *Do not disturb*, *Away* or *No status*, with note and end time as attributes. Always on, no module switch; on older Yuvomi versions the sensors are simply not created |
 | Always | Update entity *Server* (shows when a newer Yuvomi version is available, see Options), event entity *Notification* (one event per Yuvomi notification, usable in the automation editor), refresh button; diagnostic sensor "Bring sync" (when configured) |
 
 "Done by": when a task is completed from Home Assistant, the integration looks for the Yuvomi member whose name matches the logged-in Home Assistant user (full or first name).
@@ -120,6 +121,7 @@ In the options you can pick any Home Assistant to-do list (e.g. a Bring list fro
 
 - **Generic** for every resource of the API: `yuvomi.create`, `yuvomi.get`, `yuvomi.update` (merges with the current record), `yuvomi.delete`. Sub-objects take a `parent_id` (e.g. the list for `shopping_item`).
 - **Tasks & household:** `add_task`, `complete_task`, `complete_housekeeping`, `housekeeper_check`, `complete_inventory_date`, `dismiss_reminder`.
+- **Availability (Yuvomi 2.98+):** `set_availability` (status, optional note, duration or end time – without both until midnight) and `clear_availability`. Yuvomi only lets you change your own status, so these act on the account the API token belongs to.
 - **Shopping & food:** `add_shopping_item`, `clear_checked`, `sort_shopping` (give uncategorized items a category), `add_meal`, `meals_to_shopping`, `pantry_to_shopping`, `shopping_to_pantry`, `sync_bring`.
 - **Experimental modules:** `add_budget_entry`, `renew_subscription`, `loan_payment`, `reward_bonus`, `redeem_reward`, `pin_note`, `check_note_item`, `add_vital`, `medication_dose`, `add_nutrition`.
 - `yuvomi.refresh` forces a refresh.

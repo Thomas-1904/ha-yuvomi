@@ -86,6 +86,7 @@ Mit echten Daten getestet: Aufgaben, Einkaufslisten, Vorrat, Familienkalender, E
 | Müll *(exp.)* | Kalender, Sensoren nächste Abholung, Binärsensoren heute/morgen |
 | Budget, Kredite, geteilte Ausgaben *(exp.)* | Ausgaben/Saldo Monat, Sensoren je Konto und Abo, Knopf „Abo verlängern“, Restschuld, Saldo geteilte Ausgaben |
 | Belohnungen, Notizen, Kontakte, Dokumente, Schichten, Gesundheit *(exp.)* | Offene Einlösungen, angeheftete Notizen, Kontakte, ablaufende Dokumente, Kalender Schichtplan und Schichten heute, Medikamente, Vorsorge fällig, Gewicht, Blutdruck, Kalorien heute |
+| Verfügbarkeit *(Yuvomi 2.98+)* | Ein Sensor pro Familienmitglied: *Verfügbar*, *Beschäftigt*, *Nicht stören*, *Abwesend* oder *Kein Status*, mit Notiz und Ende als Attribute. Immer aktiv, ohne Modulschalter; bei älteren Yuvomi-Versionen werden die Sensoren einfach nicht angelegt |
 | Immer | Update-Entität *Server* (zeigt, wenn eine neuere Yuvomi-Version verfügbar ist, siehe Optionen), Ereignis-Entität *Benachrichtigung* (ein Ereignis je Yuvomi-Benachrichtigung, im Automationseditor nutzbar), Knopf „Neu laden“; Diagnosesensor „Bring-Abgleich“ (wenn eingerichtet) |
 
 „Erledigt von“: Wird eine Aufgabe in Home Assistant abgehakt, sucht die Integration das Yuvomi-Mitglied, dessen Name zum angemeldeten Home-Assistant-Benutzer passt (voller Name oder Vorname).
@@ -120,6 +121,7 @@ In den Optionen lässt sich eine beliebige To-do-Liste aus Home Assistant (z. B.
 
 - **Generisch** für jede Ressource der API: `yuvomi.create`, `yuvomi.get`, `yuvomi.update` (führt mit dem aktuellen Stand zusammen), `yuvomi.delete`. Unterobjekte brauchen eine `parent_id` (z. B. die Liste bei `shopping_item`).
 - **Aufgaben & Haushalt:** `add_task`, `complete_task`, `complete_housekeeping`, `housekeeper_check`, `complete_inventory_date`, `dismiss_reminder`.
+- **Verfügbarkeit (Yuvomi 2.98+):** `set_availability` (Status, optionale Notiz, Dauer oder Endzeit – ohne beides bis Mitternacht) und `clear_availability`. Yuvomi erlaubt nur, den eigenen Status zu ändern – die Dienste wirken also auf das Konto, zu dem der API-Schlüssel gehört.
 - **Einkauf & Essen:** `add_shopping_item`, `clear_checked`, `sort_shopping` (Artikeln ohne Kategorie eine geben), `add_meal`, `meals_to_shopping`, `pantry_to_shopping`, `shopping_to_pantry`, `sync_bring`.
 - **Experimentelle Module:** `add_budget_entry`, `renew_subscription`, `loan_payment`, `reward_bonus`, `redeem_reward`, `pin_note`, `check_note_item`, `add_vital`, `medication_dose`, `add_nutrition`.
 - `yuvomi.refresh` erzwingt einen Abruf.

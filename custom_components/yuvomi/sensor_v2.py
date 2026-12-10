@@ -647,6 +647,67 @@ class MemberPointsSensor(YuvomiEntity, SensorEntity):
         }
 
 
+AVAILABILITY_STATES = ["available", "busy", "do_not_disturb", "away", "none"]
+_AVAILABILITY_ICONS = {
+    "available": "mdi:account-check",
+    "busy": "mdi:account-clock",
+    "do_not_disturb": "mdi:minus-circle",
+    "away": "mdi:account-arrow-right",
+    "none": "mdi:account-outline",
+}
+
+
+class AvailabilitySensor(YuvomiEntity, SensorEntity):
+    """Availability status a member shares in Yuvomi (2.98+): available, busy, do not disturb, away."""
+
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = AVAILABILITY_STATES
+    _attr_translation_key = "availability"
+
+    def __init__(self, coordinator: YuvomiCoordinator, mid: int) -> None:
+        super().__init__(coordinator, f"availability_{mid}", "availability")
+        self._mid = mid
+
+    @property
+    def name(self) -> str:
+        who = str(self.coordinator.data.members.get(self._mid, self._mid)).split(" ")[0]
+        return f"{txt(self.hass, 'Verfügbarkeit', 'Availability')} {who}"
+
+    @property
+    def available(self) -> bool:
+        d = self.coordinator.data
+        return super().available and self._mid in d.members and d.modules_ok.get("availability") is True
+
+    def _row(self) -> dict[str, Any] | None:
+        row = self.coordinator.data.availability.get(self._mid)
+        if not row:
+            return None
+        until = dt_util.parse_datetime(str(row.get("expires_at") or ""))
+        if until is not None and until <= dt_util.utcnow():
+            return None  # expired since the last refresh
+        return row
+
+    @property
+    def native_value(self) -> str:
+        row = self._row()
+        state = row.get("state") if row else None
+        return state if state in AVAILABILITY_STATES else "none"
+
+    @property
+    def icon(self) -> str:
+        return _AVAILABILITY_ICONS.get(self.native_value, "mdi:account-outline")
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        row = self._row() or {}
+        until = dt_util.parse_datetime(str(row.get("expires_at") or ""))
+        return {
+            "notiz": row.get("note"),
+            "bis": dt_util.as_local(until).isoformat() if until else None,
+            "user_id": self._mid,
+        }
+
+
 DYNAMIC: list[tuple[type[_DynamicSensor], str]] = [
     (InventorySensor, "inventory"),
     (SubscriptionSensor, "subscriptions"),
@@ -683,6 +744,11 @@ def setup_dynamic(
                 if f"mpoints:{mid}" not in known:
                     known.add(f"mpoints:{mid}")
                     new.append(MemberPointsSensor(coordinator, mid))
+        if coordinator.data.modules_ok.get("availability") is True:
+            for mid in coordinator.data.members:
+                if f"avail:{mid}" not in known:
+                    known.add(f"avail:{mid}")
+                    new.append(AvailabilitySensor(coordinator, mid))
         if module_available(coordinator, "rewards"):
             b = coordinator.data.rewards.get("balances")
             ids = (

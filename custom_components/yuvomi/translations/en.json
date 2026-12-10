@@ -91,6 +91,14 @@
         "schedule": "Shift schedule (experimental)",
         "health": "Health – medications, vitals, prevention (experimental)"
       }
+    },
+    "availability_state": {
+      "options": {
+        "available": "Available",
+        "busy": "Busy",
+        "do_not_disturb": "Do not disturb",
+        "away": "Away"
+      }
     }
   },
   "entity": {
@@ -255,6 +263,16 @@
       },
       "leaderboard": {
         "name": "Leaderboard"
+      },
+      "availability": {
+        "name": "Availability",
+        "state": {
+          "available": "Available",
+          "busy": "Busy",
+          "do_not_disturb": "Do not disturb",
+          "away": "Away",
+          "none": "No status"
+        }
       }
     },
     "binary_sensor": {
@@ -1035,6 +1053,42 @@
           "description": "Only with several instances"
         }
       }
+    },
+    "set_availability": {
+      "name": "Set availability",
+      "description": "Sets your availability status in Yuvomi (the account the API key belongs to). Everyone in the household sees it until it expires. Needs Yuvomi 2.98 or newer.",
+      "fields": {
+        "state": {
+          "name": "Status",
+          "description": ""
+        },
+        "note": {
+          "name": "Note",
+          "description": "Optional, up to 200 characters"
+        },
+        "duration": {
+          "name": "Duration",
+          "description": "How long the status applies"
+        },
+        "until": {
+          "name": "Until",
+          "description": "Alternative to the duration. Without both: until midnight."
+        },
+        "config_entry_id": {
+          "name": "Instance",
+          "description": "Only with several instances"
+        }
+      }
+    },
+    "clear_availability": {
+      "name": "Clear availability",
+      "description": "Removes your availability status in Yuvomi.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Instance",
+          "description": "Only with several instances"
+        }
+      }
     }
   },
   "issues": {
@@ -1103,6 +1157,9 @@
     },
     "worker_required": {
       "message": "Several housekeepers exist in Yuvomi – please give the worker_id."
+    },
+    "availability_expiry": {
+      "message": "The status must end in the future and at most 30 days from now."
     }
   }
 }
