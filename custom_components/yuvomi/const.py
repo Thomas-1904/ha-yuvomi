@@ -4,7 +4,7 @@ from __future__ import annotations
 
 DOMAIN = "yuvomi"
 MANUFACTURER = "Yuvomi"
-VERSION = "0.6.0"
+VERSION = "0.7.0"
 
 CONF_SCAN_INTERVAL = "scan_interval"
 CONF_WEBHOOK_ID = "webhook_id"
