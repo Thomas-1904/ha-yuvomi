@@ -73,7 +73,7 @@ Tested against real data: tasks, shopping lists, pantry, family calendar, meal p
 
 | Module | Entities |
 |---|---|
-| Tasks | To-do list (create, edit, complete with "done by", due date/time, description, recurrence; members, assignment, priority, points as attributes), one extra to-do list per member ("Tasks Sam": only their tasks; new items are assigned to them), sensors open / overdue / done today / done this week / done 30 days / completion streak / recurring tasks, one sensor per member, *Leaderboard* (leader of the week; week/month ranking with points and tasks as attributes) and *Points this week* per member – from Yuvomi's reward ledger if used, otherwise from the points of completed tasks, overdue binary sensor |
+| Tasks | To-do list (create, edit, complete with "done by", due date/time, description, recurrence; members, assignment, priority, points, creator as attributes), one extra to-do list per member ("Tasks Sam": only their tasks; new items are assigned to them), sensors open / overdue / done today / done this week / done 30 days / completion streak / recurring tasks, one sensor per member, *Leaderboard* (leader of the week; week/month ranking with points and tasks as attributes) and *Points this week* per member – from Yuvomi's reward ledger if used, otherwise from the points of completed tasks, overdue binary sensor |
 | Shopping lists | One to-do list per Yuvomi list (`Milk (2 l)` sets the quantity; items grouped by category in Yuvomi's order; new items get a category automatically – from the household's history in Yuvomi or a list of common articles), open-items sensor |
 | Family calendar | Calendar (read, create, edit, delete incl. series; recurring events are edited in Yuvomi), upcoming-events sensor |
 | Meal plan | Calendar (meal type in the description; new entries create meals – start time picks the meal, description = note), button *Ingredients of the week to shopping list* (next 7 days, to the Bring-synced list if set, else the first list), "meal today" sensor (week as attribute) |
@@ -129,7 +129,7 @@ In the options you can pick any Home Assistant to-do list (e.g. a Bring list fro
 
 ## Events
 
-- `yuvomi_changed` for every created, updated or deleted object: `resource`, `action` (`created`/`updated`/`deleted`), `id`, `title`, `item`, `changed`, `old_status`.
+- `yuvomi_changed` for every created, updated or deleted object: `resource`, `action` (`created`/`updated`/`deleted`), `id`, `title`, `item`, `changed`, `old_status`; for tasks also `created_by` and `created_by_name` (who created it – e.g. to notify the creator when the task is done).
 - `yuvomi_webhook` for incoming notifications: `data.notification` with `title`, `body`, `url`, `tag`, `priority`. The payload names no recipient – to send notifications to individual phones, use the blueprint below or your own automation.
 - The event entity *Notification* fires the same notifications as event type `notification` with `title`, `body`, `url`, `tag`, `priority`, `task_id` (parsed from tag/url) and `sent_at`.
 

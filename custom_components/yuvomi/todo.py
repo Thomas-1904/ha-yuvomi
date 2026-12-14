@@ -212,6 +212,7 @@ class YuvomiTasksTodo(YuvomiEntity, TodoListEntity):
                 "kategorie": t.get("category"),
                 "status": t.get("status"),
                 "punkte": t.get("points"),
+                "erstellt_von": self.coordinator.creator_name(t),
                 "faellig": t.get("due_date"),
                 "uhrzeit": t.get("due_time"),
                 "wiederkehrend": rrule_text(t.get("recurrence_rule")) if t.get("is_recurring") else None,

@@ -401,9 +401,16 @@ class YuvomiCoordinator(DataUpdateCoordinator[YuvomiData]):
             )
             if item.get("status") != old.get("status"):
                 payload["old_status"] = old.get("status")
+        if resource == "task":
+            payload["created_by"] = item.get("created_by")
+            payload["created_by_name"] = self.creator_name(item)
         self.hass.bus.async_fire(EVENT_CHANGED, payload)
 
     # --- Hilfen --------------------------------------------------------------
+
+    def creator_name(self, item: dict[str, Any]) -> str | None:
+        """Who created a task: Yuvomi's name (2.100+), else the member behind `created_by`."""
+        return item.get("created_by_name") or self.member_name(item.get("created_by"))
 
     def member_name(self, user_id: Any) -> str | None:
         try:

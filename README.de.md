@@ -73,7 +73,7 @@ Mit echten Daten getestet: Aufgaben, Einkaufslisten, Vorrat, Familienkalender, E
 
 | Modul | Entitäten |
 |---|---|
-| Aufgaben | To-do-Liste (anlegen, bearbeiten, abhaken mit „erledigt von“, Fälligkeit mit Uhrzeit, Beschreibung, Wiederholung; Mitglieder, Zuweisung, Priorität, Punkte als Attribute), zusätzlich je Mitglied eine eigene To-do-Liste („Aufgaben Sam“: nur deren Aufgaben; neue Einträge werden zugewiesen), Sensoren offen / überfällig / heute erledigt / diese Woche / 30 Tage / Serie / wiederkehrende Aufgaben, ein Sensor je Mitglied, *Rangliste* (Wochensieger; Woche/Monat mit Punkten und Aufgaben als Attribute) und *Punkte Woche* je Mitglied – aus Yuvomis Punktekonto, falls genutzt, sonst aus den Punkten erledigter Aufgaben, Binärsensor überfällig |
+| Aufgaben | To-do-Liste (anlegen, bearbeiten, abhaken mit „erledigt von“, Fälligkeit mit Uhrzeit, Beschreibung, Wiederholung; Mitglieder, Zuweisung, Priorität, Punkte, Ersteller als Attribute), zusätzlich je Mitglied eine eigene To-do-Liste („Aufgaben Sam“: nur deren Aufgaben; neue Einträge werden zugewiesen), Sensoren offen / überfällig / heute erledigt / diese Woche / 30 Tage / Serie / wiederkehrende Aufgaben, ein Sensor je Mitglied, *Rangliste* (Wochensieger; Woche/Monat mit Punkten und Aufgaben als Attribute) und *Punkte Woche* je Mitglied – aus Yuvomis Punktekonto, falls genutzt, sonst aus den Punkten erledigter Aufgaben, Binärsensor überfällig |
 | Einkaufslisten | Je Yuvomi-Liste eine To-do-Liste („Milch (2 l)“ setzt die Menge; nach Kategorien in Yuvomis Reihenfolge sortiert; neue Artikel bekommen automatisch eine Kategorie – aus dem eigenen Verlauf in Yuvomi oder einer Liste gängiger Artikel), Sensor offene Artikel |
 | Familienkalender | Kalender (lesen, anlegen, bearbeiten, löschen inkl. Serien; wiederkehrende Termine werden in Yuvomi bearbeitet), Sensor anstehende Termine |
 | Essensplan | Kalender (Mahlzeitart in der Beschreibung; neue Einträge legen Essen an – die Uhrzeit bestimmt die Mahlzeit, Beschreibung = Notiz), Knopf *Zutaten der Woche auf die Einkaufsliste* (nächste 7 Tage, auf die Bring-Liste falls eingerichtet, sonst die erste Liste), Sensor „Essen heute“ (Woche als Attribut) |
@@ -129,7 +129,7 @@ In den Optionen lässt sich eine beliebige To-do-Liste aus Home Assistant (z. B.
 
 ## Ereignisse
 
-- `yuvomi_changed` bei jedem neuen, geänderten oder gelöschten Objekt: `resource`, `action` (`created`/`updated`/`deleted`), `id`, `title`, `item`, `changed`, `old_status`.
+- `yuvomi_changed` bei jedem neuen, geänderten oder gelöschten Objekt: `resource`, `action` (`created`/`updated`/`deleted`), `id`, `title`, `item`, `changed`, `old_status`; bei Aufgaben zusätzlich `created_by` und `created_by_name` (wer sie angelegt hat – z. B. um den Ersteller zu benachrichtigen, wenn die Aufgabe erledigt ist).
 - `yuvomi_webhook` für eingehende Benachrichtigungen: `data.notification` mit `title`, `body`, `url`, `tag`, `priority`. Der Payload nennt keinen Empfänger – Benachrichtigungen an einzelne Handys zu verteilen, geht über die Blueprint unten oder eine eigene Automation.
 - Die Ereignis-Entität *Benachrichtigung* löst dieselben Benachrichtigungen als Ereignistyp `notification` aus, mit `title`, `body`, `url`, `tag`, `priority`, `task_id` (aus Tag/URL gelesen) und `sent_at`.
 

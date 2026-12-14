@@ -4,6 +4,9 @@ All notable changes to this integration. Versions follow `MAJOR.MINOR.PATCH`.
 
 ## Unreleased
 
+### Added
+- **Who created a task.** The task to-do list now shows the creator per task (`erstellt_von` attribute), and the `yuvomi_changed` event carries `created_by` and `created_by_name` for tasks – e.g. to notify the creator when someone completes their task. Uses the creator name Yuvomi 2.100+ provides; on older versions the name comes from the family members.
+
 ## 0.7.0 – 2026-12-10
 
 ### Added
