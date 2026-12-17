@@ -4,6 +4,8 @@ All notable changes to this integration. Versions follow `MAJOR.MINOR.PATCH`.
 
 ## Unreleased
 
+## 0.8.0 – 2026-12-17
+
 ### Added
 - **Additional members with their own token (#5).** Yuvomi shows a member's reminders and private tasks only to that member. Under *Options → Additional members* you can now add an API token of each further member to the same entry (member detected automatically; pick it for tokens with scopes) – no second entry with a respelled URL anymore.
   - Their pending reminders are merged into the reminders sensor and the `yuvomi_changed` events (de-duplicated by id); reminder events now also carry `created_by` / `created_by_name`, the member the reminder belongs to.
