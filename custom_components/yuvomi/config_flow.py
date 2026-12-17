@@ -30,6 +30,8 @@ from .const import (
     CONF_EDIT_MEMBERS,
     CONF_EVENTS,
     CONF_MEMBER_TOKENS,
+    SHARE_DEFAULT,
+    SHARE_OPTIONS,
     CONF_PUSH,
     CONF_UPDATE_CHECK,
     CONF_NEW_WEBHOOK,
@@ -39,6 +41,7 @@ from .const import (
     CONF_WEBHOOK_ID,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
+    member_share,
     MIN_SCAN_INTERVAL,
 )
 
@@ -303,82 +306,144 @@ class YuvomiOptionsFlow(OptionsFlow):
             description_placeholders={"webhook_url": webhook_url(self.hass, self.config_entry.data.get(CONF_WEBHOOK_ID))},
         )
 
-    async def async_step_members(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """Additional members with their own token: their reminders and (opt-in) private tasks."""
-        entry = self.config_entry
-        current: list[dict[str, Any]] = list(entry.data.get(CONF_MEMBER_TOKENS) or [])
-        coord = getattr(entry, "runtime_data", None)
-        members: dict[int, str] = dict(coord.data.members) if coord is not None and getattr(coord, "data", None) else {}
-        errors: dict[str, str] = {}
-        placeholders: dict[str, str] = {"error": ""}
-        if user_input is not None:
-            keep = [m for m in current if str(m["user_id"]) not in set(user_input.get("remove") or [])]
-            token = (user_input.get("new_token") or "").strip()
-            if token:
-                client = YuvomiClient(
-                    async_get_clientsession(self.hass, verify_ssl=entry.data.get(CONF_VERIFY_SSL, True)),
-                    entry.data[CONF_URL], token,
-                )
-                chosen = int(user_input["new_member"]) if user_input.get("new_member") else None
-                uid: int | None = None
-                try:
-                    me = await client.me()
-                    uid = int(me["id"]) if me.get("id") is not None else None
-                except YuvomiApiError as err:
-                    if err.status != 403:
-                        errors["base"], placeholders["error"] = _error_key(err), str(err)
-                    else:  # token with scopes: /auth/me is not allowed – the member must be chosen
-                        try:
-                            await client.get("/api/v1/tasks", params={"status": "open"})
-                        except YuvomiError as err2:
-                            errors["base"], placeholders["error"] = _error_key(err2), str(err2)
-                except YuvomiError as err:
-                    errors["base"], placeholders["error"] = _error_key(err), str(err)
-                if not errors:
-                    if uid is None and chosen is None:
-                        errors["new_member"] = "member_required"
-                    elif uid is not None and chosen is not None and uid != chosen:
-                        errors["new_member"] = "member_mismatch"
-                    else:
-                        uid = uid if uid is not None else chosen
-                        if token == entry.data.get(CONF_TOKEN) or (coord is not None and uid == coord.main_user_id):
-                            errors["new_token"] = "member_is_main"
-                        else:
-                            keep = [m for m in keep if int(m["user_id"]) != uid]
-                            keep.append({
-                                "user_id": uid,
-                                "name": members.get(uid) or str(uid),
-                                "token": token,
-                                "private": bool(user_input.get("new_private")),
-                            })
-            if not errors:
-                self.hass.config_entries.async_update_entry(entry, data={**entry.data, CONF_MEMBER_TOKENS: keep})
-                return self.async_create_entry(data=getattr(self, "_options", dict(entry.options)))
+    # --- Additional members -------------------------------------------------
 
-        existing = [
-            selector.SelectOptionDict(
-                value=str(m["user_id"]),
-                label=f"{m.get('name') or m['user_id']}" + (" (+ private)" if m.get("private") else ""),
-            )
-            for m in current
-        ]
-        schema: dict[Any, Any] = {}
-        if existing:
-            schema[vol.Optional("remove", default=[])] = selector.SelectSelector(
-                selector.SelectSelectorConfig(options=existing, multiple=True)
-            )
-        schema[vol.Optional("new_token")] = selector.TextSelector(
-            selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
+    def _member_names(self) -> dict[int, str]:
+        coord = getattr(self.config_entry, "runtime_data", None)
+        return dict(coord.data.members) if coord is not None and getattr(coord, "data", None) else {}
+
+    def _stored(self) -> list[dict[str, Any]]:
+        return [dict(m) for m in self.config_entry.data.get(CONF_MEMBER_TOKENS) or []]
+
+    def _save_members(self, members: list[dict[str, Any]]) -> ConfigFlowResult:
+        self.hass.config_entries.async_update_entry(self.config_entry, data={**self.config_entry.data, CONF_MEMBER_TOKENS: members})
+        return self.async_create_entry(data=getattr(self, "_options", dict(self.config_entry.options)))
+
+    async def _check_token(self, token: str, expected: int | None) -> tuple[int | None, dict[str, str], str]:
+        """Who owns `token`: (member id or None if Yuvomi does not tell, errors, error text)."""
+        entry = self.config_entry
+        client = YuvomiClient(
+            async_get_clientsession(self.hass, verify_ssl=entry.data.get(CONF_VERIFY_SSL, True)), entry.data[CONF_URL], token
         )
-        if members:
-            schema[vol.Optional("new_member")] = selector.SelectSelector(
+        try:
+            me = await client.me()
+            uid = int(me["id"]) if me.get("id") is not None else None
+        except YuvomiApiError as err:
+            if err.status != 403:
+                return None, {"base": _error_key(err)}, str(err)
+            try:  # token with scopes: /auth/me is not allowed – check it works at all
+                await client.get("/api/v1/reminders/pending")
+            except YuvomiError as err2:
+                return None, {"base": _error_key(err2)}, str(err2)
+            return None, {}, ""
+        except YuvomiError as err:
+            return None, {"base": _error_key(err)}, str(err)
+        if expected is not None and uid is not None and uid != expected:
+            return uid, {"base": "member_mismatch"}, ""
+        coord = getattr(entry, "runtime_data", None)
+        if token == entry.data.get(CONF_TOKEN) or (uid is not None and coord is not None and uid == coord.main_user_id):
+            return uid, {"base": "member_is_main"}, ""
+        return uid, {}, ""
+
+    @staticmethod
+    def _share_selector() -> selector.SelectSelector:
+        return selector.SelectSelector(
+            selector.SelectSelectorConfig(
+                options=list(SHARE_OPTIONS), multiple=True, translation_key="member_share",
+                mode=selector.SelectSelectorMode.LIST,
+            )
+        )
+
+    async def async_step_members(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Pick a connected member to change, or add a new one."""
+        stored = self._stored()
+        if not stored:
+            return await self.async_step_member_add()
+        if user_input is not None:
+            choice = user_input["member"]
+            if choice == "add":
+                return await self.async_step_member_add()
+            self._edit_uid = int(choice)
+            return await self.async_step_member_edit()
+        names = self._member_names()
+        options = [
+            selector.SelectOptionDict(value=str(m["user_id"]), label=str(names.get(int(m["user_id"])) or m.get("name") or m["user_id"]))
+            for m in stored
+        ] + [selector.SelectOptionDict(value="add", label="+ Add a member")]
+        return self.async_show_form(
+            step_id="members",
+            data_schema=vol.Schema({
+                vol.Required("member", default="add"): selector.SelectSelector(
+                    selector.SelectSelectorConfig(options=options, mode=selector.SelectSelectorMode.LIST, translation_key="member_pick")
+                )
+            }),
+        )
+
+    async def async_step_member_add(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Connect a further member with an own API token."""
+        names = self._member_names()
+        errors: dict[str, str] = {}
+        detail = ""
+        if user_input is not None:
+            chosen = int(user_input["member"]) if user_input.get("member") else None
+            uid, errors, detail = await self._check_token(user_input["token"].strip(), chosen)
+            if not errors:
+                uid = uid if uid is not None else chosen
+                if uid is None:
+                    errors["member"] = "member_required"
+                else:
+                    members = [m for m in self._stored() if int(m["user_id"]) != uid]
+                    members.append({
+                        "user_id": uid,
+                        "name": names.get(uid) or str(uid),
+                        "token": user_input["token"].strip(),
+                        "share": [x for x in SHARE_OPTIONS if x in (user_input.get("share") or [])],
+                    })
+                    return self._save_members(members)
+        schema: dict[Any, Any] = {
+            vol.Required("token"): selector.TextSelector(selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)),
+        }
+        if names:
+            schema[vol.Optional("member")] = selector.SelectSelector(
                 selector.SelectSelectorConfig(
-                    options=[selector.SelectOptionDict(value=str(k), label=str(v)) for k, v in members.items()],
+                    options=[selector.SelectOptionDict(value=str(k), label=str(v)) for k, v in names.items()],
                     mode=selector.SelectSelectorMode.DROPDOWN,
                 )
             )
-        schema[vol.Optional("new_private", default=False)] = bool
-        placeholders["members"] = ", ".join(str(m.get("name") or m["user_id"]) for m in current) or "–"
+        schema[vol.Optional("share", default=list(SHARE_DEFAULT))] = self._share_selector()
         return self.async_show_form(
-            step_id="members", data_schema=vol.Schema(schema), errors=errors, description_placeholders=placeholders
+            step_id="member_add", data_schema=vol.Schema(schema), errors=errors,
+            description_placeholders={"error": detail},
+        )
+
+    async def async_step_member_edit(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """What a connected member shares, renew their token, or remove them."""
+        uid = self._edit_uid
+        stored = self._stored()
+        current = next(m for m in stored if int(m["user_id"]) == uid)
+        name = str(self._member_names().get(uid) or current.get("name") or uid)
+        errors: dict[str, str] = {}
+        detail = ""
+        if user_input is not None:
+            others = [m for m in stored if int(m["user_id"]) != uid]
+            if user_input.get("remove"):
+                return self._save_members(others)
+            token = (user_input.get("token") or "").strip()
+            if token:
+                _uid, errors, detail = await self._check_token(token, uid)
+            if not errors:
+                updated = {**current, "share": [x for x in SHARE_OPTIONS if x in (user_input.get("share") or [])]}
+                updated.pop("private", None)
+                if token:
+                    updated["token"] = token
+                return self._save_members([*others, updated])
+        return self.async_show_form(
+            step_id="member_edit",
+            data_schema=vol.Schema({
+                vol.Optional("share", default=sorted(member_share(current))): self._share_selector(),
+                vol.Optional("token"): selector.TextSelector(selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)),
+                vol.Optional("remove", default=False): bool,
+            }),
+            errors=errors,
+            description_placeholders={"member": name, "error": detail},
         )

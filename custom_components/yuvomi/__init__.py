@@ -36,6 +36,7 @@ from .const import (
     MODULES,
     PLATFORMS,
     PUSH_CHANNEL_NAME,
+    member_share,
 )
 from .coordinator import YuvomiCoordinator
 from .entity import unique_prefix
@@ -64,7 +65,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: YuvomiConfigEntry) -> bo
     for m in entry.data.get(CONF_MEMBER_TOKENS) or []:
         coordinator.member_clients[int(m["user_id"])] = (
             YuvomiClient(session, entry.data[CONF_URL], m["token"]),
-            bool(m.get("private")),
+            member_share(m),
         )
     if coordinator.member_clients:
         try:
@@ -84,6 +85,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: YuvomiConfigEntry) -> bo
     hass.async_create_task(_check_version(hass, entry, client), eager_start=False)
     _check_scopes(hass, entry, coordinator)
     entry.async_on_unload(coordinator.async_add_listener(lambda: _check_scopes(hass, entry, coordinator)))
+    _check_member_tokens(hass, entry, coordinator)
+    entry.async_on_unload(coordinator.async_add_listener(lambda: _check_member_tokens(hass, entry, coordinator)))
 
     wid = entry.data.get(CONF_WEBHOOK_ID)
     if not wid and entry.options.get(CONF_PUSH, True):
@@ -134,6 +137,21 @@ MODULE_SCOPES = {
     "rewards": "rewards", "notes": "notes", "contacts": "contacts", "documents": "documents",
     "schedule": "schedule", "health": "health",
 }
+
+
+def _check_member_tokens(hass: HomeAssistant, entry: ConfigEntry, coordinator: YuvomiCoordinator) -> None:
+    """Repair notice per additional member whose token Yuvomi refuses (deleted, expired)."""
+    for m in entry.data.get(CONF_MEMBER_TOKENS) or []:
+        uid = int(m["user_id"])
+        issue_id = f"member_token_{entry.entry_id}_{uid}"
+        if uid in coordinator.member_auth_failed:
+            ir.async_create_issue(
+                hass, DOMAIN, issue_id, is_fixable=False, severity=ir.IssueSeverity.WARNING,
+                translation_key="member_token_invalid",
+                translation_placeholders={"member": str(coordinator.member_name(uid) or m.get("name") or uid)},
+            )
+        else:
+            ir.async_delete_issue(hass, DOMAIN, issue_id)
 
 
 def _check_scopes(hass: HomeAssistant, entry: ConfigEntry, coordinator: YuvomiCoordinator) -> None:

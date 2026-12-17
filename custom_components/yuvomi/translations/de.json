@@ -63,17 +63,32 @@
           "bring_list": "Yuvomi-Einkaufsliste für den Bring-Abgleich",
           "update_check": "Nach neuen Yuvomi-Versionen suchen (fragt alle 6 h bei GitHub)",
           "new_webhook_id": "Neue Webhook-Adresse erzeugen (die alte funktioniert dann nicht mehr; Kanal in Yuvomi anpassen)",
-          "edit_members": "Weitere Mitglieder verwalten (eigene Schlüssel für ihre Erinnerungen und privaten Aufgaben)"
+          "edit_members": "Weitere Mitglieder verwalten (eigene Erinnerungen, private Aufgaben, Kalender, Notizen, Gesundheit)"
         }
       },
       "members": {
         "title": "Weitere Mitglieder",
-        "description": "Yuvomi zeigt **Erinnerungen** und **private Aufgaben** nur dem jeweiligen Mitglied. Füge einen Schlüssel eines anderen Mitglieds hinzu (in *dessen* Yuvomi-Konto erstellt), damit Home Assistant sie ebenfalls sieht. Alles andere läuft weiter über den Hauptschlüssel.\n\nVerbunden: {members}\n\n{error}",
+        "description": "Wähle ein verbundenes Mitglied, um zu ändern, was es teilt, seinen Schlüssel zu erneuern oder es zu entfernen – oder füge ein neues hinzu.",
         "data": {
-          "remove": "Entfernen",
-          "new_token": "API-Schlüssel eines weiteren Mitglieds",
-          "new_member": "Mitglied (nur bei Schlüsseln mit Berechtigungen nötig)",
-          "new_private": "Auch private Aufgaben übernehmen (für alle mit Zugriff auf Home Assistant sichtbar)"
+          "member": "Mitglied"
+        }
+      },
+      "member_add": {
+        "title": "Mitglied hinzufügen",
+        "description": "Yuvomi zeigt Erinnerungen und private Inhalte nur dem jeweiligen Mitglied. Füge einen API-Schlüssel hinzu, der im Yuvomi-Konto **dieses Mitglieds** erstellt wurde, und wähle, was Home Assistant lesen darf. Geteilte Daten sind für **alle mit Zugriff auf Home Assistant** sichtbar (Dashboards, Verlauf). Das Mitglied kann den Schlüssel in Yuvomi zusätzlich selbst einschränken.\n\n{error}",
+        "data": {
+          "token": "API-Schlüssel des Mitglieds",
+          "member": "Mitglied (nur bei Schlüsseln mit Berechtigungen nötig)",
+          "share": "Mit Home Assistant teilen"
+        }
+      },
+      "member_edit": {
+        "title": "{member}",
+        "description": "Was {member} mit Home Assistant teilt. Geteilte Daten sind für alle mit Zugriff auf Home Assistant sichtbar.\n\n{error}",
+        "data": {
+          "share": "Mit Home Assistant teilen",
+          "token": "Neuer API-Schlüssel (nur zum Erneuern)",
+          "remove": "Dieses Mitglied entfernen"
         }
       }
     },
@@ -120,6 +135,20 @@
         "busy": "Beschäftigt",
         "do_not_disturb": "Nicht stören",
         "away": "Abwesend"
+      }
+    },
+    "member_share": {
+      "options": {
+        "reminders": "Erinnerungen",
+        "tasks": "Private Aufgaben und Aufgaben nur für Zugewiesene",
+        "calendar": "Private Termine und Termine nur für Zugewiesene",
+        "notes": "Private Notizen",
+        "health": "Gesundheit (eigene Sensoren pro Mitglied)"
+      }
+    },
+    "member_pick": {
+      "options": {
+        "add": "+ Mitglied hinzufügen"
       }
     }
   },
@@ -295,6 +324,21 @@
           "away": "Abwesend",
           "none": "Kein Status"
         }
+      },
+      "meds_due_member": {
+        "name": "Medikamente {member}"
+      },
+      "prevention_due_member": {
+        "name": "Vorsorge fällig {member}"
+      },
+      "weight_member": {
+        "name": "Gewicht {member}"
+      },
+      "blood_pressure_member": {
+        "name": "Blutdruck {member}"
+      },
+      "nutrition_kcal_member": {
+        "name": "Kalorien heute {member}"
       }
     },
     "binary_sensor": {
@@ -521,6 +565,10 @@
         "due_time": {
           "name": "Uhrzeit",
           "description": "Optionale Uhrzeit"
+        },
+        "member_id": {
+          "name": "Mitglied",
+          "description": "Aufgabe als dieses Mitglied anlegen (Mitglieds-ID; braucht dessen Schlüssel unter Optionen → Weitere Mitglieder). Es wird Ersteller, eine private Aufgabe gehört also ihm."
         }
       }
     },
@@ -1145,6 +1193,10 @@
     "missing_scope": {
       "title": "Dem Yuvomi-Token fehlen Berechtigungen",
       "description": "Diese aktiven Module bekommen keine Daten von Yuvomi: **{modules}**.\n\nDem API-Token in Yuvomi (Einstellungen → API-Tokens) diese Scopes geben: `{scopes}` (oder das Modul in Yuvomi einschalten, falls es dort aus ist) – oder die Module in den Optionen der Integration abschalten. Der Hinweis verschwindet von selbst, sobald Daten ankommen."
+    },
+    "member_token_invalid": {
+      "title": "Yuvomi-Schlüssel von {member} funktioniert nicht mehr",
+      "description": "Yuvomi lehnt den API-Schlüssel von {member} ab (gelöscht oder abgelaufen). Seine Erinnerungen und geteilten privaten Daten fehlen in Home Assistant. Erstelle im Yuvomi-Konto einen neuen Schlüssel und trage ihn ein unter Einstellungen → Geräte & Dienste → Yuvomi → Konfigurieren → Weitere Mitglieder verwalten → {member}."
     }
   },
   "exceptions": {

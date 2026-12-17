@@ -348,8 +348,10 @@ class YuvomiMemberTasksTodo(YuvomiTasksTodo):
             body["due_time"] = due_t
         if item.description:
             body["description"] = item.description
+        # a member connected with an own token creates their own tasks (they are the creator)
+        client = self.coordinator.member_clients.get(self._mid, (self.coordinator.client,))[0]
         try:
-            await self.coordinator.client.post("/api/v1/tasks", body)
+            await client.post("/api/v1/tasks", body)
         except YuvomiError as err:
             _raise(err)
         await self.coordinator.async_request_refresh()

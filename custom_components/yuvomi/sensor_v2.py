@@ -3,6 +3,8 @@ Erinnerungen, Notizen, Kontakte, Dokumente, Schichten, Gesundheit."""
 
 from __future__ import annotations
 
+import copy
+import dataclasses
 from datetime import date, timedelta
 from typing import Any
 
@@ -718,6 +720,48 @@ class AvailabilitySensor(YuvomiEntity, SensorEntity):
         }
 
 
+HEALTH_MEMBER_KEYS = ("meds_due", "prevention_due", "weight", "blood_pressure", "nutrition_kcal")
+
+
+def _health_view(d: YuvomiData, uid: int) -> YuvomiData | None:
+    """The data as the health sensors see it, with another member's health data."""
+    h = d.health_members.get(uid)
+    if h is None:
+        return None
+    v = copy.copy(d)
+    v.medications, v.vitals = h["medications"], h["vitals"]
+    v.prevention_due, v.nutrition = h["prevention_due"], h["nutrition"]
+    return v
+
+
+class MemberHealthSensor(YuvomiEntity, SensorEntity):
+    """A health sensor for an additional member who shares their health data (own token)."""
+
+    entity_description: YuvomiSensorDescription
+
+    def __init__(self, coordinator: YuvomiCoordinator, description: YuvomiSensorDescription, mid: int) -> None:
+        super().__init__(coordinator, f"health_{mid}_{description.key}", "health")
+        self.entity_description = dataclasses.replace(description, translation_key=f"{description.translation_key}_member")
+        self._mid = mid
+        who = str(coordinator.data.members.get(mid) or mid).split(" ")[0]
+        self._attr_translation_placeholders = {"member": who}
+
+    @property
+    def available(self) -> bool:
+        return super().available and self._mid in self.coordinator.data.health_members
+
+    @property
+    def native_value(self) -> Any:
+        v = _health_view(self.coordinator.data, self._mid)
+        return self.entity_description.value_fn(v) if v else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        v = _health_view(self.coordinator.data, self._mid)
+        fn = self.entity_description.attrs_fn
+        return fn(v) if fn and v else None
+
+
 DYNAMIC: list[tuple[type[_DynamicSensor], str]] = [
     (InventorySensor, "inventory"),
     (SubscriptionSensor, "subscriptions"),
@@ -754,6 +798,13 @@ def setup_dynamic(
                 if f"mpoints:{mid}" not in known:
                     known.add(f"mpoints:{mid}")
                     new.append(MemberPointsSensor(coordinator, mid))
+        if module_available(coordinator, "health"):
+            by_key = {desc.key: desc for desc in SENSORS_V2}
+            for mid in coordinator.data.health_members:
+                for key in HEALTH_MEMBER_KEYS:
+                    if f"health:{mid}:{key}" not in known and key in by_key:
+                        known.add(f"health:{mid}:{key}")
+                        new.append(MemberHealthSensor(coordinator, by_key[key], mid))
         if coordinator.data.modules_ok.get("availability") is True:
             for mid in coordinator.data.members:
                 if f"avail:{mid}" not in known:

@@ -49,6 +49,15 @@ def _acting(c: YuvomiCoordinator, member_id: int | None) -> Any:
         ) from None
 
 
+def _note_client(c: YuvomiCoordinator, note_id: int) -> Any:
+    """A note only its author can see (not 'all') is changed with the author's token."""
+    note = next((n for n in c.data.notes if n.get("id") == note_id), None)
+    owner = note.get("created_by") if note else None
+    if note and note.get("visibility") not in (None, "all") and owner is not None and int(owner) in c.member_clients:
+        return c.member_clients[int(owner)][0]
+    return c.client
+
+
 async def _run(
     c: YuvomiCoordinator, method: str, path: str, body: Any = None, params: Any = None, client: Any = None
 ) -> Any:
@@ -164,7 +173,8 @@ def register_services(hass: HomeAssistant) -> None:
             rule = str(call.data["recurrence"]).strip()
             body["is_recurring"] = True
             body["recurrence_rule"] = rule[6:] if rule.upper().startswith("RRULE:") else rule
-        return _resp(call, await _run(c, "POST", "/api/v1/tasks", body))
+        # with member_id the task is created as that member (creator; private tasks belong to them)
+        return _resp(call, await _run(c, "POST", "/api/v1/tasks", body, client=_acting(c, call.data.get("member_id"))))
 
     async def complete_task(call: ServiceCall) -> None:
         c = _coordinator(hass, call)
@@ -249,6 +259,7 @@ def register_services(hass: HomeAssistant) -> None:
         vol.Optional("priority"): vol.In(["none", "low", "medium", "high", "urgent"]),
         vol.Optional("category"): cv.string, vol.Optional("points"): vol.Coerce(int),
         vol.Optional("visibility"): vol.In(["all", "assignees", "private"]), vol.Optional("recurrence"): cv.string,
+        vol.Optional("member_id"): vol.Coerce(int),
     }, OPT)
     reg("complete_task", complete_task, {
         vol.Required("task_id"): vol.Coerce(int), vol.Optional("done_by_user_id"): vol.Coerce(int),
@@ -367,11 +378,11 @@ def register_services(hass: HomeAssistant) -> None:
 
     async def pin_note(call: ServiceCall) -> None:
         c = _coordinator(hass, call)
-        await _run(c, "PATCH", f"/api/v1/notes/{call.data['note_id']}/pin", {"pinned": call.data.get("pinned", True)})
+        await _run(c, "PATCH", f"/api/v1/notes/{call.data['note_id']}/pin", {"pinned": call.data.get("pinned", True)}, client=_note_client(c, call.data["note_id"]))
 
     async def check_note_item(call: ServiceCall) -> None:
         c = _coordinator(hass, call)
-        await _run(c, "PATCH", f"/api/v1/notes/{call.data['note_id']}/check", {"line": call.data["line"], "checked": call.data.get("checked", True)})
+        await _run(c, "PATCH", f"/api/v1/notes/{call.data['note_id']}/check", {"line": call.data["line"], "checked": call.data.get("checked", True)}, client=_note_client(c, call.data["note_id"]))
 
     # --- Verfügbarkeit (Yuvomi 2.98+, immer der Status des API-Schlüssel-Kontos) ---
     async def set_availability(call: ServiceCall) -> None:

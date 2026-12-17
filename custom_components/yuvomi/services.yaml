@@ -380,6 +380,12 @@ add_task:
       selector:
         config_entry:
           integration: yuvomi
+    member_id:
+      selector:
+        number:
+          min: 1
+          max: 1000000
+          mode: box
 complete_task:
   fields:
     task_id:

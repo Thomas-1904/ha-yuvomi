@@ -142,6 +142,7 @@ class YuvomiFamilyCalendar(YuvomiEntity, CalendarEntity):
 
     def __init__(self, coordinator: YuvomiCoordinator) -> None:
         super().__init__(coordinator, "calendar", "calendar")
+        self._via = {}
 
     @property
     def event(self) -> CalendarEvent | None:
@@ -149,20 +150,41 @@ class YuvomiFamilyCalendar(YuvomiEntity, CalendarEntity):
         events = [e for e in (_to_event(x) for x in raw if isinstance(x, dict)) if e]
         return _next(events)
 
+    _via: dict[str, int]
+
+    def _client(self, uid: str) -> Any:
+        via = getattr(self, "_via", {}).get(str(uid).split("-")[0])
+        return self.coordinator.member_clients[via][0] if via in self.coordinator.member_clients else self.coordinator.client
+
     async def async_get_events(
         self, hass: HomeAssistant, start_date: datetime, end_date: datetime
     ) -> list[CalendarEvent]:
+        params = {
+            "from": dt_util.as_local(start_date).date().isoformat(),
+            "to": dt_util.as_local(end_date).date().isoformat(),
+        }
         try:
-            data = await self.coordinator.client.get(
-                "/api/v1/calendar",
-                params={
-                    "from": dt_util.as_local(start_date).date().isoformat(),
-                    "to": dt_util.as_local(end_date).date().isoformat(),
-                },
-            )
+            raw = as_list(await self.coordinator.client.get("/api/v1/calendar", params=params), "events")
         except YuvomiError as err:
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="api_error", translation_placeholders={"error": str(err)}) from err
-        events = [e for e in (_to_event(x) for x in as_list(data, "events")) if e]
+        # Events only some members may see (private / assignees): read them with the tokens of
+        # members who share their calendar, and remember whose token can change them.
+        seen = {(x.get("id"), x.get("start_datetime")) for x in raw}
+        for uid, (client, share) in self.coordinator.member_clients.items():
+            if "calendar" not in share:
+                continue
+            try:
+                extra = as_list(await client.get("/api/v1/calendar", params=params), "events")
+            except YuvomiError:
+                continue
+            for x in extra:
+                key = (x.get("id"), x.get("start_datetime"))
+                if key not in seen:
+                    seen.add(key)
+                    raw.append(x)
+                    if x.get("id") is not None:
+                        self._via[str(x["id"])] = uid
+        events = [e for e in (_to_event(x) for x in raw) if e]
         return [
             e
             for e in events
@@ -209,7 +231,7 @@ class YuvomiFamilyCalendar(YuvomiEntity, CalendarEntity):
         """Change a single (non-recurring) event. Recurring events are edited in Yuvomi."""
         if recurrence_id:
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="occurrence_edit")
-        client = self.coordinator.client
+        client = self._client(uid)
         changes = self._body(event)
         if "rrule" not in event or event.get("rrule") is None:
             changes.pop("recurrence_rule", None)
@@ -225,7 +247,7 @@ class YuvomiFamilyCalendar(YuvomiEntity, CalendarEntity):
     async def async_delete_event(
         self, uid: str, recurrence_id: str | None = None, recurrence_range: str | None = None
     ) -> None:
-        client = self.coordinator.client
+        client = self._client(uid)
         try:
             if recurrence_id:
                 path = f"/api/v1/calendar/{uid}/occurrences/{recurrence_id}"

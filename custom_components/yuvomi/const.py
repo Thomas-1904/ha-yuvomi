@@ -15,9 +15,20 @@ CONF_BRING_LIST = "bring_list"
 CONF_PUSH = "push_channel"
 CONF_UPDATE_CHECK = "update_check"
 CONF_NEW_WEBHOOK = "new_webhook_id"
-# Additional member tokens (entry.data): [{"user_id", "name", "token", "private"}]
+# Additional member tokens (entry.data): [{"user_id", "name", "token", "share": [...]}]
 CONF_MEMBER_TOKENS = "member_tokens"
 CONF_EDIT_MEMBERS = "edit_members"
+# What an additional member shares with Home Assistant (only their own data that the main
+# token cannot see). Reminders are on by default, the rest is opt-in.
+SHARE_OPTIONS = ("reminders", "tasks", "calendar", "notes", "health")
+SHARE_DEFAULT = ("reminders",)
+
+
+def member_share(m: dict) -> frozenset[str]:
+    """Shared areas of a stored member token (0.8.0 stored a bool "private")."""
+    if "share" in m:
+        return frozenset(x for x in m["share"] if x in SHARE_OPTIONS)
+    return frozenset({"reminders", "tasks"} if m.get("private") else {"reminders"})
 PUSH_CHANNEL_NAME = "Home Assistant"
 FAST_POLL_SECONDS = 15
 

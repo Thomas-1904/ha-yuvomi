@@ -63,17 +63,32 @@
           "bring_list": "Yuvomi shopping list for the Bring sync",
           "update_check": "Check for new Yuvomi versions (asks GitHub every 6 h)",
           "new_webhook_id": "New webhook URL (the old one stops working; update the channel in Yuvomi)",
-          "edit_members": "Manage additional members (own tokens for their reminders and private tasks)"
+          "edit_members": "Manage additional members (their own reminders, private tasks, calendar, notes, health)"
         }
       },
       "members": {
         "title": "Additional members",
-        "description": "Yuvomi only shows a member's **reminders** and **private tasks** to that member. Add a token of another member (created in *their* Yuvomi account) so Home Assistant sees them too. Everything else keeps using the main token.\n\nConnected: {members}\n\n{error}",
+        "description": "Choose a connected member to change what they share, renew their token or remove them – or add a new one.",
         "data": {
-          "remove": "Remove",
-          "new_token": "API token of another member",
-          "new_member": "Member (only needed for tokens with scopes)",
-          "new_private": "Also include their private tasks (visible to everyone with access to Home Assistant)"
+          "member": "Member"
+        }
+      },
+      "member_add": {
+        "title": "Add a member",
+        "description": "Yuvomi shows reminders and private content only to their member. Add an API token created in **that member's** Yuvomi account and choose what Home Assistant may read. Shared data is visible to **everyone with access to Home Assistant** (dashboards, history). The member can also limit the token itself in Yuvomi.\n\n{error}",
+        "data": {
+          "token": "API token of the member",
+          "member": "Member (only needed for tokens with scopes)",
+          "share": "Share with Home Assistant"
+        }
+      },
+      "member_edit": {
+        "title": "{member}",
+        "description": "What {member} shares with Home Assistant. Shared data is visible to everyone with access to Home Assistant.\n\n{error}",
+        "data": {
+          "share": "Share with Home Assistant",
+          "token": "New API token (only to renew it)",
+          "remove": "Remove this member"
         }
       }
     },
@@ -120,6 +135,20 @@
         "busy": "Busy",
         "do_not_disturb": "Do not disturb",
         "away": "Away"
+      }
+    },
+    "member_share": {
+      "options": {
+        "reminders": "Reminders",
+        "tasks": "Private tasks and tasks only for assignees",
+        "calendar": "Private calendar events and events only for assignees",
+        "notes": "Private notes",
+        "health": "Health (own sensors per member)"
+      }
+    },
+    "member_pick": {
+      "options": {
+        "add": "+ Add a member"
       }
     }
   },
@@ -295,6 +324,21 @@
           "away": "Away",
           "none": "No status"
         }
+      },
+      "meds_due_member": {
+        "name": "Medications {member}"
+      },
+      "prevention_due_member": {
+        "name": "Prevention due {member}"
+      },
+      "weight_member": {
+        "name": "Weight {member}"
+      },
+      "blood_pressure_member": {
+        "name": "Blood pressure {member}"
+      },
+      "nutrition_kcal_member": {
+        "name": "Calories today {member}"
       }
     },
     "binary_sensor": {
@@ -521,6 +565,10 @@
         "due_time": {
           "name": "Time",
           "description": "Optional time"
+        },
+        "member_id": {
+          "name": "Member",
+          "description": "Create the task as this member (member id; needs their token under Options → Additional members). They become its creator, so a private task belongs to them."
         }
       }
     },
@@ -1145,6 +1193,10 @@
     "missing_scope": {
       "title": "Yuvomi token is missing permissions",
       "description": "These enabled modules get no data from Yuvomi: **{modules}**.\n\nGive the API token these scopes in Yuvomi (Settings → API tokens): `{scopes}` (or activate the module in Yuvomi if it is switched off there) – or switch the modules off in the integration options. The notice disappears by itself once the data arrives."
+    },
+    "member_token_invalid": {
+      "title": "Yuvomi token of {member} no longer works",
+      "description": "Yuvomi refuses the API token of {member} (deleted or expired). Their reminders and shared private data are missing in Home Assistant. Create a new token in their Yuvomi account and enter it under Settings → Devices & services → Yuvomi → Configure → Manage additional members → {member}."
     }
   },
   "exceptions": {

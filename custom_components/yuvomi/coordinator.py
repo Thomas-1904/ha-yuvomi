@@ -85,6 +85,8 @@ class YuvomiData:
     reminders_upcoming: list[dict[str, Any]] = field(default_factory=list)
     # Tasks only visible through an additional member token: task id -> member id
     task_via: dict[int, int] = field(default_factory=dict)
+    # Health data of additional members who share it: member id -> {"medications", "vitals", "prevention_due", "nutrition"}
+    health_members: dict[int, dict[str, Any]] = field(default_factory=dict)
     notes: list[dict[str, Any]] = field(default_factory=list)
     contacts: list[dict[str, Any]] = field(default_factory=list)
     documents: list[dict[str, Any]] = field(default_factory=list)
@@ -138,8 +140,10 @@ class YuvomiCoordinator(DataUpdateCoordinator[YuvomiData]):
         self._slow_at = 0.0
         self._day: date | None = None
         self._sem = asyncio.Semaphore(PARALLEL)
-        # Additional members connected with their own token: member id -> (client, include private tasks)
-        self.member_clients: dict[int, tuple[YuvomiClient, bool]] = {}
+        # Additional members connected with their own token: member id -> (client, shared areas)
+        self.member_clients: dict[int, tuple[YuvomiClient, frozenset[str]]] = {}
+        # Members whose token Yuvomi refused at the last try (-> repair notice)
+        self.member_auth_failed: set[int] = set()
         # Member behind the main token, if Yuvomi tells (not for tokens with scopes)
         self.main_user_id: int | None = None
         # Called when Yuvomi reports another version (it was updated) – set up in __init__
@@ -320,14 +324,25 @@ class YuvomiCoordinator(DataUpdateCoordinator[YuvomiData]):
             rows = as_list(await self._opt("availability", d, "/api/v1/availability"))
             d.availability = {int(r["user_id"]): r for r in rows if str(r.get("user_id", "")).isdigit()}
 
-        async def member_get(uid: int, client: YuvomiClient, path: str, params: Any, *keys: str) -> list[dict[str, Any]]:
+        async def member_raw(uid: int, client: YuvomiClient, path: str, params: Any = None) -> Any:
             try:
-                return as_list(await client.get(path, params=params), *keys)
+                result = await client.get(path, params=params)
             except YuvomiAuthError:
-                _LOGGER.warning("Yuvomi: the token of member %s is no longer valid – renew it in the options", uid)
+                if uid not in self.member_auth_failed:
+                    _LOGGER.warning("Yuvomi: the token of member %s is no longer valid – renew it in the options", uid)
+                self.member_auth_failed.add(uid)
+                return None
             except YuvomiApiError as err:
                 _LOGGER.debug("Yuvomi: %s with the token of member %s: %s", path, uid, err)
-            return []
+                return None
+            self.member_auth_failed.discard(uid)
+            return result
+
+        async def member_get(uid: int, client: YuvomiClient, path: str, params: Any, *keys: str) -> list[dict[str, Any]]:
+            return as_list(await member_raw(uid, client, path, params), *keys)
+
+        def sharing(area: str) -> list[tuple[int, YuvomiClient]]:
+            return [(uid, cl) for uid, (cl, share) in self.member_clients.items() if area in share]
 
         def merge(base: list[dict[str, Any]], extra: list[dict[str, Any]], owner: int | None = None) -> list[dict[str, Any]]:
             seen = {x.get("id") for x in base}
@@ -342,7 +357,7 @@ class YuvomiCoordinator(DataUpdateCoordinator[YuvomiData]):
 
         async def reminders() -> None:
             d.reminders = as_list(await self._opt("reminders", d, "/api/v1/reminders/pending"), "reminders")
-            for uid, (client, _private) in self.member_clients.items():
+            for uid, client in sharing("reminders"):
                 d.reminders = merge(d.reminders, await member_get(uid, client, "/api/v1/reminders/pending", None, "reminders"))
             if full and d.modules_ok.get("reminders"):
                 window = {"from": dt_util.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -351,17 +366,35 @@ class YuvomiCoordinator(DataUpdateCoordinator[YuvomiData]):
                     up = as_list(await self.client.get("/api/v1/reminders/upcoming", params=window), "reminders")
                 except YuvomiApiError:
                     up = []  # Yuvomi before /reminders/upcoming
-                for uid, (client, _private) in self.member_clients.items():
+                for uid, client in sharing("reminders"):
                     up = merge(up, await member_get(uid, client, "/api/v1/reminders/upcoming", window, "reminders"))
                 d.reminders_upcoming = sorted(up, key=lambda r: str(r.get("remind_at") or ""))
 
         async def member_tasks() -> None:
             # Private tasks are visible only to their members – read them with those tokens (opt-in per token)
             params = [("status", s) for s in TASK_STATUSES] + [("include_future", "1")]
-            for uid, (client, private) in self.member_clients.items():
-                if private:
-                    extra = [t for t in await member_get(uid, client, "/api/v1/tasks", params, "tasks") if not t.get("parent_task_id")]
-                    d.tasks = merge(d.tasks, extra, owner=uid)
+            for uid, client in sharing("tasks"):
+                extra = [t for t in await member_get(uid, client, "/api/v1/tasks", params, "tasks") if not t.get("parent_task_id")]
+                d.tasks = merge(d.tasks, extra, owner=uid)
+
+        async def member_notes() -> None:
+            for uid, client in sharing("notes"):
+                d.notes = merge(d.notes, await member_get(uid, client, "/api/v1/notes", None, "notes"))
+
+        async def member_health() -> None:
+            d.health_members = {}
+            frm = (today - timedelta(days=30)).isoformat()
+            for uid, client in sharing("health"):
+                meds = await member_raw(uid, client, "/api/v1/health/medications", {"active": 1})
+                if meds is None:
+                    continue
+                n = unwrap(await member_raw(uid, client, "/api/v1/health/nutrition/summary"))
+                d.health_members[uid] = {
+                    "medications": as_list(meds, "medications"),
+                    "vitals": as_list(await member_raw(uid, client, "/api/v1/health/vitals", {"from": frm}), "vitals"),
+                    "prevention_due": as_list(await member_raw(uid, client, "/api/v1/health/prevention/due")),
+                    "nutrition": n if isinstance(n, dict) else {},
+                }
 
         # Fast part: every cycle – what the family changes during the day
         jobs: list[Any] = [dashboard(), availability()]
@@ -398,7 +431,13 @@ class YuvomiCoordinator(DataUpdateCoordinator[YuvomiData]):
             if self.on("rewards"):
                 jobs.append(rewards())
             if self.on("notes"):
-                jobs.append(simple("notes", "notes", "/api/v1/notes", None, "notes"))
+
+                async def notes() -> None:
+                    await simple("notes", "notes", "/api/v1/notes", None, "notes")
+                    if d.modules_ok.get("notes"):
+                        await member_notes()
+
+                jobs.append(notes())
             if self.on("contacts"):
                 jobs.append(simple("contacts", "contacts", "/api/v1/contacts", None, "contacts"))
             if self.on("documents"):
@@ -409,7 +448,13 @@ class YuvomiCoordinator(DataUpdateCoordinator[YuvomiData]):
                     {"from": today.isoformat(), "to": (today + timedelta(days=7)).isoformat()}, "entries",
                 ))
             if self.on("health"):
-                jobs.append(health())
+
+                async def health_all() -> None:
+                    await health()
+                    if d.modules_ok.get("health"):
+                        await member_health()
+
+                jobs.append(health_all())
 
         await self._gather(*jobs)
 
