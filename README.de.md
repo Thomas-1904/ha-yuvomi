@@ -101,6 +101,7 @@ Einstellungen → Geräte & Dienste → Yuvomi → *Konfigurieren*:
 - **Sofort-Aktualisierung**: Benachrichtigungskanal in Yuvomi automatisch anlegen. Bequem, braucht aber ein Admin-Token ohne Scopes (voller Zugriff auf alle Familiendaten) – empfohlen ist die Einrichtung von Hand (siehe unten).
 - **Nach neuen Yuvomi-Versionen suchen** (standardmäßig an): fragt alle 6 Stunden die öffentliche GitHub-Schnittstelle nach der neuesten Yuvomi-Version und zeigt ein Update unter Einstellungen → Updates. Über deine Instanz wird dabei nichts übertragen.
 - **Bring-Liste** und **Yuvomi-Einkaufsliste** für den Bring-Abgleich (leer = aus).
+- **Weitere Mitglieder**: Yuvomi zeigt **Erinnerungen** und **private Aufgaben** nur dem jeweiligen Mitglied – mit einem Schlüssel sieht Home Assistant die der anderen also nie. Füge für jedes weitere Mitglied einen API-Schlüssel hinzu (in *dessen* Yuvomi-Konto erstellt); das Mitglied wird automatisch erkannt (bei Schlüsseln mit Berechtigungen aus der Liste wählen). Seine fälligen Erinnerungen kommen in den Erinnerungs-Sensor und die `yuvomi_changed`-Ereignisse, anstehende der nächsten 7 Tage ins Attribut `anstehend`, jeweils mit Mitglied (`fuer`, `fuer_id`). Seine **privaten Aufgaben** werden nur übernommen, wenn du die Option für diesen Schlüssel ankreuzt – sie sind dann für alle mit Zugriff auf Home Assistant sichtbar. Alles andere läuft weiter über den Hauptschlüssel; jedes weitere Mitglied kostet etwa zwei Anfragen pro Zyklus.
 
 ## Aktuell halten
 
@@ -121,7 +122,7 @@ In den Optionen lässt sich eine beliebige To-do-Liste aus Home Assistant (z. B.
 
 - **Generisch** für jede Ressource der API: `yuvomi.create`, `yuvomi.get`, `yuvomi.update` (führt mit dem aktuellen Stand zusammen), `yuvomi.delete`. Unterobjekte brauchen eine `parent_id` (z. B. die Liste bei `shopping_item`).
 - **Aufgaben & Haushalt:** `add_task`, `complete_task`, `complete_housekeeping`, `housekeeper_check`, `complete_inventory_date`, `dismiss_reminder`.
-- **Verfügbarkeit (Yuvomi 2.98+):** `set_availability` (Status, optionale Notiz, Dauer oder Endzeit – ohne beides bis Mitternacht) und `clear_availability`. Yuvomi erlaubt nur, den eigenen Status zu ändern – die Dienste wirken also auf das Konto, zu dem der API-Schlüssel gehört.
+- **Verfügbarkeit (Yuvomi 2.98+):** `set_availability` (Status, optionale Notiz, Dauer oder Endzeit – ohne beides bis Mitternacht) und `clear_availability`. Yuvomi erlaubt nur, den eigenen Status zu ändern – die Dienste wirken also auf das Konto des Hauptschlüssels oder, mit `member_id`, auf ein unter *Weitere Mitglieder* verbundenes Mitglied. Auch `complete_task` und `dismiss_reminder` kennen `member_id` und wählen bei privaten Aufgaben und Erinnerungen anderer den passenden Schlüssel selbst.
 - **Einkauf & Essen:** `add_shopping_item`, `clear_checked`, `sort_shopping` (Artikeln ohne Kategorie eine geben), `add_meal`, `meals_to_shopping`, `pantry_to_shopping`, `shopping_to_pantry`, `sync_bring`.
 - **Experimentelle Module:** `add_budget_entry`, `renew_subscription`, `loan_payment`, `reward_bonus`, `redeem_reward`, `pin_note`, `check_note_item`, `add_vital`, `medication_dose`, `add_nutrition`.
 - `yuvomi.refresh` erzwingt einen Abruf.

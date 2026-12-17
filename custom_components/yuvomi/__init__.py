@@ -27,6 +27,7 @@ from .bring_sync import BringSync
 from .const import (
     CONF_BRING_ENTITY,
     CONF_BRING_LIST,
+    CONF_MEMBER_TOKENS,
     CONF_PUSH,
     CONF_WEBHOOK_ID,
     DOMAIN,
@@ -59,6 +60,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: YuvomiConfigEntry) -> bo
         entry.data[CONF_TOKEN],
     )
     coordinator = YuvomiCoordinator(hass, entry, client)
+    session = async_get_clientsession(hass, verify_ssl=entry.data.get(CONF_VERIFY_SSL, True))
+    for m in entry.data.get(CONF_MEMBER_TOKENS) or []:
+        coordinator.member_clients[int(m["user_id"])] = (
+            YuvomiClient(session, entry.data[CONF_URL], m["token"]),
+            bool(m.get("private")),
+        )
+    if coordinator.member_clients:
+        try:
+            coordinator.main_user_id = int((await client.me()).get("id"))
+        except (YuvomiError, TypeError, ValueError):
+            coordinator.main_user_id = None  # token with scopes: /auth/me is not allowed
     # Yuvomi was updated while HA kept running: check the compatibility again
     coordinator.on_version_change = lambda: _check_version(hass, entry, client)
     await coordinator.async_config_entry_first_refresh()

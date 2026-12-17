@@ -5,6 +5,11 @@ All notable changes to this integration. Versions follow `MAJOR.MINOR.PATCH`.
 ## Unreleased
 
 ### Added
+- **Additional members with their own token (#5).** Yuvomi shows a member's reminders and private tasks only to that member. Under *Options → Additional members* you can now add an API token of each further member to the same entry (member detected automatically; pick it for tokens with scopes) – no second entry with a respelled URL anymore.
+  - Their pending reminders are merged into the reminders sensor and the `yuvomi_changed` events (de-duplicated by id); reminder events now also carry `created_by` / `created_by_name`, the member the reminder belongs to.
+  - New attribute `anstehend` on the reminders sensor: upcoming reminders of the next 7 days of all connected members, with type, object id, time and member (`fuer`, `fuer_id`). Every reminder row now names its member as well.
+  - Private tasks of a member are included only when ticked for that token (they become visible to everyone with access to Home Assistant). Completing, editing or deleting such a task from the to-do list uses that member's token.
+  - `complete_task`, `dismiss_reminder`, `set_availability` and `clear_availability` take an optional `member_id` to act as that member; `dismiss_reminder` and `complete_task` pick the right token by themselves.
 - **Who created a task.** The task to-do list now shows the creator per task (`erstellt_von` attribute), and the `yuvomi_changed` event carries `created_by` and `created_by_name` for tasks – e.g. to notify the creator when someone completes their task. Uses the creator name Yuvomi 2.100+ provides; on older versions the name comes from the family members.
 
 ## 0.7.0 – 2026-12-10

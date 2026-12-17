@@ -62,9 +62,31 @@
           "bring_entity": "Bring list to sync (empty = off)",
           "bring_list": "Yuvomi shopping list for the Bring sync",
           "update_check": "Check for new Yuvomi versions (asks GitHub every 6 h)",
-          "new_webhook_id": "New webhook URL (the old one stops working; update the channel in Yuvomi)"
+          "new_webhook_id": "New webhook URL (the old one stops working; update the channel in Yuvomi)",
+          "edit_members": "Manage additional members (own tokens for their reminders and private tasks)"
+        }
+      },
+      "members": {
+        "title": "Additional members",
+        "description": "Yuvomi only shows a member's **reminders** and **private tasks** to that member. Add a token of another member (created in *their* Yuvomi account) so Home Assistant sees them too. Everything else keeps using the main token.\n\nConnected: {members}\n\n{error}",
+        "data": {
+          "remove": "Remove",
+          "new_token": "API token of another member",
+          "new_member": "Member (only needed for tokens with scopes)",
+          "new_private": "Also include their private tasks (visible to everyone with access to Home Assistant)"
         }
       }
+    },
+    "error": {
+      "invalid_auth": "Invalid token",
+      "cannot_connect": "Cannot connect",
+      "unknown": "Unexpected error",
+      "unsupported_version": "Yuvomi version not supported",
+      "missing_scope": "The token lacks a required scope",
+      "ssl_error": "Certificate check failed",
+      "member_required": "Choose the member this token belongs to (tokens with scopes cannot tell).",
+      "member_mismatch": "This token belongs to another member than the one chosen.",
+      "member_is_main": "This is the member of the main token."
     }
   },
   "selector": {
@@ -521,6 +543,10 @@
         "config_entry_id": {
           "name": "Instance",
           "description": "Only with several instances"
+        },
+        "member_id": {
+          "name": "Member",
+          "description": "Act as this member (member id). Needs their token under Options → Additional members."
         }
       }
     },
@@ -851,6 +877,10 @@
         "config_entry_id": {
           "name": "Instance",
           "description": "Only with several instances"
+        },
+        "member_id": {
+          "name": "Member",
+          "description": "Act as this member (member id). Needs their token under Options → Additional members."
         }
       }
     },
@@ -1077,6 +1107,10 @@
         "config_entry_id": {
           "name": "Instance",
           "description": "Only with several instances"
+        },
+        "member_id": {
+          "name": "Member",
+          "description": "Act as this member (member id). Needs their token under Options → Additional members."
         }
       }
     },
@@ -1087,6 +1121,10 @@
         "config_entry_id": {
           "name": "Instance",
           "description": "Only with several instances"
+        },
+        "member_id": {
+          "name": "Member",
+          "description": "Act as this member (member id). Needs their token under Options → Additional members."
         }
       }
     }
@@ -1160,6 +1198,9 @@
     },
     "availability_expiry": {
       "message": "The status must end in the future and at most 30 days from now."
+    },
+    "member_not_connected": {
+      "message": "{member} is not connected with an own token – add one under Options → Additional members."
     }
   }
 }

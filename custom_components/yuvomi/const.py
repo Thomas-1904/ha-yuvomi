@@ -15,6 +15,9 @@ CONF_BRING_LIST = "bring_list"
 CONF_PUSH = "push_channel"
 CONF_UPDATE_CHECK = "update_check"
 CONF_NEW_WEBHOOK = "new_webhook_id"
+# Additional member tokens (entry.data): [{"user_id", "name", "token", "private"}]
+CONF_MEMBER_TOKENS = "member_tokens"
+CONF_EDIT_MEMBERS = "edit_members"
 PUSH_CHANNEL_NAME = "Home Assistant"
 FAST_POLL_SECONDS = 15
 

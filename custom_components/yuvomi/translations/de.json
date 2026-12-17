@@ -62,9 +62,31 @@
           "bring_entity": "Bring-Liste zum Abgleichen (leer = aus)",
           "bring_list": "Yuvomi-Einkaufsliste für den Bring-Abgleich",
           "update_check": "Nach neuen Yuvomi-Versionen suchen (fragt alle 6 h bei GitHub)",
-          "new_webhook_id": "Neue Webhook-Adresse erzeugen (die alte funktioniert dann nicht mehr; Kanal in Yuvomi anpassen)"
+          "new_webhook_id": "Neue Webhook-Adresse erzeugen (die alte funktioniert dann nicht mehr; Kanal in Yuvomi anpassen)",
+          "edit_members": "Weitere Mitglieder verwalten (eigene Schlüssel für ihre Erinnerungen und privaten Aufgaben)"
+        }
+      },
+      "members": {
+        "title": "Weitere Mitglieder",
+        "description": "Yuvomi zeigt **Erinnerungen** und **private Aufgaben** nur dem jeweiligen Mitglied. Füge einen Schlüssel eines anderen Mitglieds hinzu (in *dessen* Yuvomi-Konto erstellt), damit Home Assistant sie ebenfalls sieht. Alles andere läuft weiter über den Hauptschlüssel.\n\nVerbunden: {members}\n\n{error}",
+        "data": {
+          "remove": "Entfernen",
+          "new_token": "API-Schlüssel eines weiteren Mitglieds",
+          "new_member": "Mitglied (nur bei Schlüsseln mit Berechtigungen nötig)",
+          "new_private": "Auch private Aufgaben übernehmen (für alle mit Zugriff auf Home Assistant sichtbar)"
         }
       }
+    },
+    "error": {
+      "invalid_auth": "Ungültiger Schlüssel",
+      "cannot_connect": "Keine Verbindung",
+      "unknown": "Unerwarteter Fehler",
+      "unsupported_version": "Yuvomi-Version wird nicht unterstützt",
+      "missing_scope": "Dem Schlüssel fehlt eine nötige Berechtigung",
+      "ssl_error": "Zertifikatsprüfung fehlgeschlagen",
+      "member_required": "Wähle das Mitglied, zu dem der Schlüssel gehört (Schlüssel mit Berechtigungen verraten das nicht).",
+      "member_mismatch": "Der Schlüssel gehört zu einem anderen Mitglied als ausgewählt.",
+      "member_is_main": "Das ist das Mitglied des Hauptschlüssels."
     }
   },
   "selector": {
@@ -521,6 +543,10 @@
         "config_entry_id": {
           "name": "Instanz",
           "description": "Nur bei mehreren Instanzen"
+        },
+        "member_id": {
+          "name": "Mitglied",
+          "description": "Als dieses Mitglied ausführen (Mitglieds-ID). Braucht dessen Schlüssel unter Optionen → Weitere Mitglieder."
         }
       }
     },
@@ -851,6 +877,10 @@
         "config_entry_id": {
           "name": "Instanz",
           "description": "Nur bei mehreren Instanzen"
+        },
+        "member_id": {
+          "name": "Mitglied",
+          "description": "Als dieses Mitglied ausführen (Mitglieds-ID). Braucht dessen Schlüssel unter Optionen → Weitere Mitglieder."
         }
       }
     },
@@ -1077,6 +1107,10 @@
         "config_entry_id": {
           "name": "Instanz",
           "description": "Nur bei mehreren Instanzen"
+        },
+        "member_id": {
+          "name": "Mitglied",
+          "description": "Als dieses Mitglied ausführen (Mitglieds-ID). Braucht dessen Schlüssel unter Optionen → Weitere Mitglieder."
         }
       }
     },
@@ -1087,6 +1121,10 @@
         "config_entry_id": {
           "name": "Instanz",
           "description": "Nur bei mehreren Instanzen"
+        },
+        "member_id": {
+          "name": "Mitglied",
+          "description": "Als dieses Mitglied ausführen (Mitglieds-ID). Braucht dessen Schlüssel unter Optionen → Weitere Mitglieder."
         }
       }
     }
@@ -1160,6 +1198,9 @@
     },
     "availability_expiry": {
       "message": "Der Status muss in der Zukunft und höchstens 30 Tage ab jetzt enden."
+    },
+    "member_not_connected": {
+      "message": "{member} ist nicht mit einem eigenen Schlüssel verbunden – unter Optionen → Weitere Mitglieder hinzufügen."
     }
   }
 }

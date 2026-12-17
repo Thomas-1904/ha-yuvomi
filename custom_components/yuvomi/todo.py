@@ -241,11 +241,19 @@ class YuvomiTasksTodo(YuvomiEntity, TodoListEntity):
             _raise(err)
         await self.coordinator.async_request_refresh()
 
+    def _client_for(self, uid: str | None) -> Any:
+        try:
+            via = self.coordinator.data.task_via.get(int(uid or 0))
+        except ValueError:
+            via = None
+        return self.coordinator.member_clients[via][0] if via in self.coordinator.member_clients else self.coordinator.client
+
     async def async_update_todo_item(self, item: TodoItem) -> None:
         current = self._task(item.uid)
         if current is None:
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="task_not_found")
-        client = self.coordinator.client
+        # a private task only its members can see: act with that member's token
+        client = self._client_for(item.uid)
         new_status = "done" if item.status == TodoItemStatus.COMPLETED else "open"
         old_status = current.get("status")
         try:
@@ -282,7 +290,7 @@ class YuvomiTasksTodo(YuvomiEntity, TodoListEntity):
     async def async_delete_todo_items(self, uids: list[str]) -> None:
         try:
             for uid in uids:
-                await self.coordinator.client.delete(f"/api/v1/tasks/{uid}")
+                await self._client_for(uid).delete(f"/api/v1/tasks/{uid}")
         except YuvomiError as err:
             _raise(err)
         await self.coordinator.async_request_refresh()

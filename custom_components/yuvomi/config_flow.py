@@ -27,7 +27,9 @@ from homeassistant.helpers.network import NoURLAvailableError, get_url
 from .const import (
     CONF_BRING_ENTITY,
     CONF_BRING_LIST,
+    CONF_EDIT_MEMBERS,
     CONF_EVENTS,
+    CONF_MEMBER_TOKENS,
     CONF_PUSH,
     CONF_UPDATE_CHECK,
     CONF_NEW_WEBHOOK,
@@ -256,6 +258,9 @@ class YuvomiOptionsFlow(OptionsFlow):
                     self.config_entry,
                     data={**self.config_entry.data, CONF_WEBHOOK_ID: webhook.async_generate_id()},
                 )
+            if data.pop(CONF_EDIT_MEMBERS, False):
+                self._options = data
+                return await self.async_step_members()
             return self.async_create_entry(data=data)
         opts = self.config_entry.options
         schema = _modules_schema(opts, True).extend(
@@ -266,6 +271,7 @@ class YuvomiOptionsFlow(OptionsFlow):
                 vol.Required(CONF_PUSH, default=opts.get(CONF_PUSH, True)): bool,
                 vol.Required(CONF_UPDATE_CHECK, default=opts.get(CONF_UPDATE_CHECK, True)): bool,
                 vol.Optional(CONF_NEW_WEBHOOK, default=False): bool,
+                vol.Optional(CONF_EDIT_MEMBERS, default=False): bool,
             }
         )
         lists = []
@@ -295,4 +301,84 @@ class YuvomiOptionsFlow(OptionsFlow):
             step_id="init",
             data_schema=schema,
             description_placeholders={"webhook_url": webhook_url(self.hass, self.config_entry.data.get(CONF_WEBHOOK_ID))},
+        )
+
+    async def async_step_members(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Additional members with their own token: their reminders and (opt-in) private tasks."""
+        entry = self.config_entry
+        current: list[dict[str, Any]] = list(entry.data.get(CONF_MEMBER_TOKENS) or [])
+        coord = getattr(entry, "runtime_data", None)
+        members: dict[int, str] = dict(coord.data.members) if coord is not None and getattr(coord, "data", None) else {}
+        errors: dict[str, str] = {}
+        placeholders: dict[str, str] = {"error": ""}
+        if user_input is not None:
+            keep = [m for m in current if str(m["user_id"]) not in set(user_input.get("remove") or [])]
+            token = (user_input.get("new_token") or "").strip()
+            if token:
+                client = YuvomiClient(
+                    async_get_clientsession(self.hass, verify_ssl=entry.data.get(CONF_VERIFY_SSL, True)),
+                    entry.data[CONF_URL], token,
+                )
+                chosen = int(user_input["new_member"]) if user_input.get("new_member") else None
+                uid: int | None = None
+                try:
+                    me = await client.me()
+                    uid = int(me["id"]) if me.get("id") is not None else None
+                except YuvomiApiError as err:
+                    if err.status != 403:
+                        errors["base"], placeholders["error"] = _error_key(err), str(err)
+                    else:  # token with scopes: /auth/me is not allowed – the member must be chosen
+                        try:
+                            await client.get("/api/v1/tasks", params={"status": "open"})
+                        except YuvomiError as err2:
+                            errors["base"], placeholders["error"] = _error_key(err2), str(err2)
+                except YuvomiError as err:
+                    errors["base"], placeholders["error"] = _error_key(err), str(err)
+                if not errors:
+                    if uid is None and chosen is None:
+                        errors["new_member"] = "member_required"
+                    elif uid is not None and chosen is not None and uid != chosen:
+                        errors["new_member"] = "member_mismatch"
+                    else:
+                        uid = uid if uid is not None else chosen
+                        if token == entry.data.get(CONF_TOKEN) or (coord is not None and uid == coord.main_user_id):
+                            errors["new_token"] = "member_is_main"
+                        else:
+                            keep = [m for m in keep if int(m["user_id"]) != uid]
+                            keep.append({
+                                "user_id": uid,
+                                "name": members.get(uid) or str(uid),
+                                "token": token,
+                                "private": bool(user_input.get("new_private")),
+                            })
+            if not errors:
+                self.hass.config_entries.async_update_entry(entry, data={**entry.data, CONF_MEMBER_TOKENS: keep})
+                return self.async_create_entry(data=getattr(self, "_options", dict(entry.options)))
+
+        existing = [
+            selector.SelectOptionDict(
+                value=str(m["user_id"]),
+                label=f"{m.get('name') or m['user_id']}" + (" (+ private)" if m.get("private") else ""),
+            )
+            for m in current
+        ]
+        schema: dict[Any, Any] = {}
+        if existing:
+            schema[vol.Optional("remove", default=[])] = selector.SelectSelector(
+                selector.SelectSelectorConfig(options=existing, multiple=True)
+            )
+        schema[vol.Optional("new_token")] = selector.TextSelector(
+            selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
+        )
+        if members:
+            schema[vol.Optional("new_member")] = selector.SelectSelector(
+                selector.SelectSelectorConfig(
+                    options=[selector.SelectOptionDict(value=str(k), label=str(v)) for k, v in members.items()],
+                    mode=selector.SelectSelectorMode.DROPDOWN,
+                )
+            )
+        schema[vol.Optional("new_private", default=False)] = bool
+        placeholders["members"] = ", ".join(str(m.get("name") or m["user_id"]) for m in current) or "–"
+        return self.async_show_form(
+            step_id="members", data_schema=vol.Schema(schema), errors=errors, description_placeholders=placeholders
         )

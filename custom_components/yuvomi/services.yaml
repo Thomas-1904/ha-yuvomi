@@ -403,6 +403,12 @@ complete_task:
       selector:
         config_entry:
           integration: yuvomi
+    member_id:
+      selector:
+        number:
+          min: 1
+          max: 1000000
+          mode: box
 add_shopping_item:
   fields:
     name:
@@ -722,6 +728,12 @@ dismiss_reminder:
       selector:
         config_entry:
           integration: yuvomi
+    member_id:
+      selector:
+        number:
+          min: 1
+          max: 1000000
+          mode: box
 pin_note:
   fields:
     note_id:
@@ -960,9 +972,21 @@ set_availability:
       selector:
         config_entry:
           integration: yuvomi
+    member_id:
+      selector:
+        number:
+          min: 1
+          max: 1000000
+          mode: box
 clear_availability:
   fields:
     config_entry_id:
       selector:
         config_entry:
           integration: yuvomi
+    member_id:
+      selector:
+        number:
+          min: 1
+          max: 1000000
+          mode: box

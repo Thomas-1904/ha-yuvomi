@@ -38,9 +38,22 @@ def _coordinator(hass: HomeAssistant, call: ServiceCall) -> YuvomiCoordinator:
     return entries[0].runtime_data
 
 
-async def _run(c: YuvomiCoordinator, method: str, path: str, body: Any = None, params: Any = None) -> Any:
+def _acting(c: YuvomiCoordinator, member_id: int | None) -> Any:
+    """Client for `member_id` (a member connected with an own token), else the main token."""
     try:
-        result = await c.client.request(method, path, json=body, params=params)
+        return c.client_for(member_id)
+    except KeyError:
+        raise ServiceValidationError(
+            translation_domain=DOMAIN, translation_key="member_not_connected",
+            translation_placeholders={"member": str(c.member_name(member_id) or member_id)},
+        ) from None
+
+
+async def _run(
+    c: YuvomiCoordinator, method: str, path: str, body: Any = None, params: Any = None, client: Any = None
+) -> Any:
+    try:
+        result = await (client or c.client).request(method, path, json=body, params=params)
     except YuvomiError as err:
         raise HomeAssistantError(translation_domain=DOMAIN, translation_key="api_error", translation_placeholders={"error": str(err)}) from err
     await c.async_request_refresh()
@@ -166,7 +179,8 @@ def register_services(hass: HomeAssistant) -> None:
                     if str(name).strip().lower().split(" ")[0] == first:
                         body["done_by_user_id"] = mid
                         break
-        await _run(c, "PATCH", f"/api/v1/tasks/{call.data['task_id']}/status", body)
+        member = call.data.get("member_id", c.data.task_via.get(call.data["task_id"]))
+        await _run(c, "PATCH", f"/api/v1/tasks/{call.data['task_id']}/status", body, client=_acting(c, member))
 
     async def add_shopping_item(call: ServiceCall) -> None:
         c = _coordinator(hass, call)
@@ -239,6 +253,7 @@ def register_services(hass: HomeAssistant) -> None:
     reg("complete_task", complete_task, {
         vol.Required("task_id"): vol.Coerce(int), vol.Optional("done_by_user_id"): vol.Coerce(int),
         vol.Optional("status", default="done"): vol.In(["done", "open", "in_progress"]),
+        vol.Optional("member_id"): vol.Coerce(int),
     })
     reg("add_shopping_item", add_shopping_item, {
         vol.Required("name"): cv.string, vol.Optional("list_id"): vol.Coerce(int), vol.Optional("quantity"): cv.string,
@@ -344,7 +359,11 @@ def register_services(hass: HomeAssistant) -> None:
 
     async def dismiss_reminder(call: ServiceCall) -> None:
         c = _coordinator(hass, call)
-        await _run(c, "PATCH", f"/api/v1/reminders/{call.data['reminder_id']}/dismiss")
+        member = call.data.get("member_id")
+        if member is None:  # a reminder belongs to the member who asked for it
+            owner = next((r.get("created_by") for r in c.data.reminders if r.get("id") == call.data["reminder_id"]), None)
+            member = int(owner) if owner is not None and int(owner) in c.member_clients else None
+        await _run(c, "PATCH", f"/api/v1/reminders/{call.data['reminder_id']}/dismiss", client=_acting(c, member))
 
     async def pin_note(call: ServiceCall) -> None:
         c = _coordinator(hass, call)
@@ -374,23 +393,24 @@ def register_services(hass: HomeAssistant) -> None:
             "note": call.data.get("note") or None,
             "expires_at": until.strftime("%Y-%m-%dT%H:%M:%SZ"),
         }
-        await _run(c, "PUT", "/api/v1/availability", body)
+        await _run(c, "PUT", "/api/v1/availability", body, client=_acting(c, call.data.get("member_id")))
 
     async def clear_availability(call: ServiceCall) -> None:
         c = _coordinator(hass, call)
-        await _run(c, "DELETE", "/api/v1/availability")
+        await _run(c, "DELETE", "/api/v1/availability", client=_acting(c, call.data.get("member_id")))
 
     reg("set_availability", set_availability, {
         vol.Required("state"): vol.In(["available", "busy", "do_not_disturb", "away"]),
         vol.Optional("note"): vol.All(cv.string, vol.Length(max=200)),
         vol.Exclusive("duration", "expiry"): cv.positive_time_period,
         vol.Exclusive("until", "expiry"): cv.datetime,
+        vol.Optional("member_id"): vol.Coerce(int),
     })
-    reg("clear_availability", clear_availability, {})
+    reg("clear_availability", clear_availability, {vol.Optional("member_id"): vol.Coerce(int)})
 
     reg("reward_bonus", reward_bonus, {vol.Required("user_id"): vol.Coerce(int), vol.Required("points"): vol.All(vol.Coerce(int), vol.Range(min=-1000000, max=1000000), vol.NotIn([0])), vol.Optional("reason"): cv.string})
     reg("redeem_reward", redeem_reward, {vol.Required("catalog_id"): vol.Coerce(int), vol.Optional("user_id"): vol.Coerce(int)})
-    reg("dismiss_reminder", dismiss_reminder, {vol.Required("reminder_id"): vol.Coerce(int)})
+    reg("dismiss_reminder", dismiss_reminder, {vol.Required("reminder_id"): vol.Coerce(int), vol.Optional("member_id"): vol.Coerce(int)})
     reg("pin_note", pin_note, {vol.Required("note_id"): vol.Coerce(int), vol.Optional("pinned", default=True): cv.boolean})
     reg("check_note_item", check_note_item, {vol.Required("note_id"): vol.Coerce(int), vol.Required("line"): vol.Coerce(int), vol.Optional("checked", default=True): cv.boolean})
 

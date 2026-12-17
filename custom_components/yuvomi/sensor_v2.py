@@ -177,6 +177,23 @@ def _leader(d: YuvomiData) -> str | None:
     return rows[0]["name"]
 
 
+def _reminder_row(d: YuvomiData, r: dict[str, Any]) -> dict[str, Any]:
+    owner = r.get("created_by")
+    try:
+        name = d.members.get(int(owner)) if owner is not None else None
+    except (TypeError, ValueError):
+        name = None
+    return {
+        "id": r.get("id"),
+        "titel": first(r, "title", "entity_title", "message"),
+        "art": r.get("entity_type"),
+        "objekt_id": r.get("entity_id"),
+        "zeit": r.get("remind_at"),
+        "fuer_id": owner,
+        "fuer": name,
+    }
+
+
 SENSORS_V2: tuple[YuvomiSensorDescription, ...] = (
     YuvomiSensorDescription(
         key="leaderboard", translation_key="leaderboard", module="tasks", icon="mdi:podium-gold",
@@ -258,16 +275,9 @@ SENSORS_V2: tuple[YuvomiSensorDescription, ...] = (
         state_class=SensorStateClass.MEASUREMENT,
         value_fn=lambda d: len(d.reminders),
         attrs_fn=lambda d: {
-            "erinnerungen": [
-                {
-                    "id": r.get("id"),
-                    "titel": first(r, "title", "entity_title", "message"),
-                    "art": r.get("entity_type"),
-                    "objekt_id": r.get("entity_id"),
-                    "zeit": r.get("remind_at"),
-                }
-                for r in d.reminders
-            ]
+            "erinnerungen": [_reminder_row(d, r) for r in d.reminders],
+            # not yet due, next 7 days, of all members connected with a token
+            "anstehend": [_reminder_row(d, r) for r in d.reminders_upcoming],
         },
     ),
     YuvomiSensorDescription(

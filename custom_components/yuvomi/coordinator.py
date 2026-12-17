@@ -81,6 +81,10 @@ class YuvomiData:
     shopping_categories: list[dict[str, Any]] = field(default_factory=list)
     money: list[dict[str, Any]] = field(default_factory=list)
     reminders: list[dict[str, Any]] = field(default_factory=list)
+    # Reminders of the next 7 days of all connected members (not yet due)
+    reminders_upcoming: list[dict[str, Any]] = field(default_factory=list)
+    # Tasks only visible through an additional member token: task id -> member id
+    task_via: dict[int, int] = field(default_factory=dict)
     notes: list[dict[str, Any]] = field(default_factory=list)
     contacts: list[dict[str, Any]] = field(default_factory=list)
     documents: list[dict[str, Any]] = field(default_factory=list)
@@ -134,6 +138,10 @@ class YuvomiCoordinator(DataUpdateCoordinator[YuvomiData]):
         self._slow_at = 0.0
         self._day: date | None = None
         self._sem = asyncio.Semaphore(PARALLEL)
+        # Additional members connected with their own token: member id -> (client, include private tasks)
+        self.member_clients: dict[int, tuple[YuvomiClient, bool]] = {}
+        # Member behind the main token, if Yuvomi tells (not for tokens with scopes)
+        self.main_user_id: int | None = None
         # Called when Yuvomi reports another version (it was updated) – set up in __init__
         self.on_version_change: Callable[[], Awaitable[None]] | None = None
         self.bring_sync = None  # BringSync, wenn in den Optionen eingerichtet
@@ -231,6 +239,9 @@ class YuvomiCoordinator(DataUpdateCoordinator[YuvomiData]):
                 "tasks", d, "/api/v1/tasks", [("status", s) for s in TASK_STATUSES] + [("include_future", "1")]
             )
             d.tasks = [t for t in as_list(raw, "tasks") if not t.get("parent_task_id")]
+            d.task_via = {}
+            if d.modules_ok.get("tasks"):
+                await member_tasks()
             # The completion history feeds points and leaderboard: reload it when tasks changed
             if d.modules_ok.get("tasks") and (full or _changed(prev.tasks, d.tasks)):
                 try:
@@ -309,6 +320,49 @@ class YuvomiCoordinator(DataUpdateCoordinator[YuvomiData]):
             rows = as_list(await self._opt("availability", d, "/api/v1/availability"))
             d.availability = {int(r["user_id"]): r for r in rows if str(r.get("user_id", "")).isdigit()}
 
+        async def member_get(uid: int, client: YuvomiClient, path: str, params: Any, *keys: str) -> list[dict[str, Any]]:
+            try:
+                return as_list(await client.get(path, params=params), *keys)
+            except YuvomiAuthError:
+                _LOGGER.warning("Yuvomi: the token of member %s is no longer valid – renew it in the options", uid)
+            except YuvomiApiError as err:
+                _LOGGER.debug("Yuvomi: %s with the token of member %s: %s", path, uid, err)
+            return []
+
+        def merge(base: list[dict[str, Any]], extra: list[dict[str, Any]], owner: int | None = None) -> list[dict[str, Any]]:
+            seen = {x.get("id") for x in base}
+            out = list(base)
+            for x in extra:
+                if x.get("id") not in seen:
+                    seen.add(x.get("id"))
+                    out.append(x)
+                    if owner is not None:
+                        d.task_via[int(x["id"])] = owner
+            return out
+
+        async def reminders() -> None:
+            d.reminders = as_list(await self._opt("reminders", d, "/api/v1/reminders/pending"), "reminders")
+            for uid, (client, _private) in self.member_clients.items():
+                d.reminders = merge(d.reminders, await member_get(uid, client, "/api/v1/reminders/pending", None, "reminders"))
+            if full and d.modules_ok.get("reminders"):
+                window = {"from": dt_util.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
+                          "to": (dt_util.utcnow() + timedelta(days=7)).strftime("%Y-%m-%dT%H:%M:%SZ")}
+                try:
+                    up = as_list(await self.client.get("/api/v1/reminders/upcoming", params=window), "reminders")
+                except YuvomiApiError:
+                    up = []  # Yuvomi before /reminders/upcoming
+                for uid, (client, _private) in self.member_clients.items():
+                    up = merge(up, await member_get(uid, client, "/api/v1/reminders/upcoming", window, "reminders"))
+                d.reminders_upcoming = sorted(up, key=lambda r: str(r.get("remind_at") or ""))
+
+        async def member_tasks() -> None:
+            # Private tasks are visible only to their members – read them with those tokens (opt-in per token)
+            params = [("status", s) for s in TASK_STATUSES] + [("include_future", "1")]
+            for uid, (client, private) in self.member_clients.items():
+                if private:
+                    extra = [t for t in await member_get(uid, client, "/api/v1/tasks", params, "tasks") if not t.get("parent_task_id")]
+                    d.tasks = merge(d.tasks, extra, owner=uid)
+
         # Fast part: every cycle – what the family changes during the day
         jobs: list[Any] = [dashboard(), availability()]
         if self.on("tasks"):
@@ -322,7 +376,7 @@ class YuvomiCoordinator(DataUpdateCoordinator[YuvomiData]):
         if self.on("housekeeping"):
             jobs.append(simple("housekeeping", "housekeeping", "/api/v1/housekeeping/decay-tasks", None, "tasks"))
         if self.on("reminders"):
-            jobs.append(simple("reminders", "reminders", "/api/v1/reminders/pending", None, "reminders"))
+            jobs.append(reminders())
 
         # Slow part: every SLOW_EVERY, at midnight, and right after any change (webhook / write from HA)
         if full:
@@ -401,7 +455,7 @@ class YuvomiCoordinator(DataUpdateCoordinator[YuvomiData]):
             )
             if item.get("status") != old.get("status"):
                 payload["old_status"] = old.get("status")
-        if resource == "task":
+        if resource in ("task", "reminder"):  # a reminder belongs to the member who asked for it
             payload["created_by"] = item.get("created_by")
             payload["created_by_name"] = self.creator_name(item)
         self.hass.bus.async_fire(EVENT_CHANGED, payload)
@@ -411,6 +465,14 @@ class YuvomiCoordinator(DataUpdateCoordinator[YuvomiData]):
     def creator_name(self, item: dict[str, Any]) -> str | None:
         """Who created a task: Yuvomi's name (2.100+), else the member behind `created_by`."""
         return item.get("created_by_name") or self.member_name(item.get("created_by"))
+
+    def client_for(self, member_id: int | None) -> YuvomiClient:
+        """The client that acts as this member (main token when not given or the main member)."""
+        if member_id is None or member_id == self.main_user_id:
+            return self.client
+        if member_id in self.member_clients:
+            return self.member_clients[member_id][0]
+        raise KeyError(member_id)
 
     def member_name(self, user_id: Any) -> str | None:
         try:
