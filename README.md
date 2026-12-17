@@ -98,10 +98,17 @@ Settings → Devices & services → Yuvomi → *Configure*:
 - **Modules** to load (deselected modules remove their entities).
 - **Fire change events** (`yuvomi_changed`, on by default).
 - **Polling interval** in seconds (default 60, 15–3600).
-- **Instant updates**: create the Yuvomi notification channel automatically. Convenient, but needs an admin token without scopes (full access to all family data) – the manual setup below is recommended.
+- **Instant updates**: create the Yuvomi notification channel automatically. Convenient, but needs an admin token without scopes (full access to all family data) – the manual setup below is recommended. Use a **household** channel: Yuvomi sends reminders to all household channels plus the personal channels of the member they belong to, so a household channel also delivers the reminders of additional members instantly.
 - **Check for new Yuvomi versions** (on by default): asks the public GitHub API every 6 hours for the latest Yuvomi release tag and shows an update under Settings → Updates. Nothing about your instance is sent.
 - **Bring list** and **Yuvomi shopping list** for the Bring sync (empty = off).
-- **Additional members**: Yuvomi shows a member's **reminders** and **private tasks** only to that member, so with one token Home Assistant never sees those of the others. Add an API token of each further member (created in *their* Yuvomi account); the member is detected automatically (for tokens with scopes, pick it from the list). Their pending reminders are merged into the reminders sensor and the `yuvomi_changed` events, upcoming reminders of the next 7 days appear in its `anstehend` attribute with the member (`fuer`, `fuer_id`). Their **private tasks** are included only if you tick the option for that token – they are then visible to everyone with access to Home Assistant. Everything else keeps using the main token; each extra member adds about two requests per cycle.
+- **Additional members**: Yuvomi shows reminders and private content only to the member they belong to, so with one token Home Assistant never sees those of the others. Under *Manage additional members* add an API token created in **each further member's** Yuvomi account; the member is detected automatically (for tokens with scopes, pick it from the list). Per member you choose what Home Assistant may read – changeable at any time without re-entering the token:
+  - **Reminders** (on by default): their due reminders go into the reminders sensor and the `yuvomi_changed` events, upcoming ones of the next 7 days into its `anstehend` attribute – each with the member (`fuer`, `fuer_id`).
+  - **Private tasks and tasks only for assignees**: in the to-do lists; completing, editing or deleting them uses that member's token.
+  - **Private calendar events and events only for assignees**: in the family calendar; editing and deleting uses that member's token.
+  - **Private notes**: in the notes sensors (notes module).
+  - **Health**: own sensors per member, e.g. *Medications Sam*, *Weight Sam* (health module).
+
+  Shared data is visible to **everyone with access to Home Assistant** (dashboards, history) – that's why everything except reminders is off by default. The member can additionally limit the token itself in Yuvomi. If Yuvomi refuses a member's token (deleted, expired), a notice appears under *Settings → Repairs*; renew it in the same dialog. Each extra member adds about two requests per cycle, plus one per shared area every 10 minutes.
 
 ## Keeping Home Assistant up to date
 
@@ -122,7 +129,7 @@ In the options you can pick any Home Assistant to-do list (e.g. a Bring list fro
 
 - **Generic** for every resource of the API: `yuvomi.create`, `yuvomi.get`, `yuvomi.update` (merges with the current record), `yuvomi.delete`. Sub-objects take a `parent_id` (e.g. the list for `shopping_item`).
 - **Tasks & household:** `add_task`, `complete_task`, `complete_housekeeping`, `housekeeper_check`, `complete_inventory_date`, `dismiss_reminder`.
-- **Availability (Yuvomi 2.98+):** `set_availability` (status, optional note, duration or end time – without both until midnight) and `clear_availability`. Yuvomi only lets you change your own status, so these act on the account of the main token – or, with `member_id`, on a member connected under *Additional members*. `complete_task` and `dismiss_reminder` take `member_id` too and pick the right token by themselves for private tasks and other members' reminders.
+- **Availability (Yuvomi 2.98+):** `set_availability` (status, optional note, duration or end time – without both until midnight) and `clear_availability`. Yuvomi only lets you change your own status, so these act on the account of the main token – or, with `member_id`, on a member connected under *Additional members*. `add_task`, `complete_task` and `dismiss_reminder` take `member_id` too – `add_task` then creates the task as that member (creator), the others pick the right token by themselves for private tasks and other members' reminders. New entries in a connected member's own to-do list are created with their token as well.
 - **Shopping & food:** `add_shopping_item`, `clear_checked`, `sort_shopping` (give uncategorized items a category), `add_meal`, `meals_to_shopping`, `pantry_to_shopping`, `shopping_to_pantry`, `sync_bring`.
 - **Experimental modules:** `add_budget_entry`, `renew_subscription`, `loan_payment`, `reward_bonus`, `redeem_reward`, `pin_note`, `check_note_item`, `add_vital`, `medication_dose`, `add_nutrition`.
 - `yuvomi.refresh` forces a refresh.

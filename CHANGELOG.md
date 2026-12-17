@@ -4,6 +4,17 @@ All notable changes to this integration. Versions follow `MAJOR.MINOR.PATCH`.
 
 ## Unreleased
 
+### Added
+- **Choose per member what Home Assistant may read.** *Manage additional members* now lists the connected members; for each you pick what is shared – **reminders** (default), **private tasks and tasks only for assignees**, **private calendar events and events only for assignees**, **private notes**, **health** – and can renew the token or remove the member, without re-entering anything else. Members connected with 0.8.0 keep what they had.
+- **Family calendar** includes the private events and events only for assignees of members who share their calendar; editing and deleting them uses that member's token.
+- **Notes**: private notes of members who share them; `pin_note` / `check_note_item` use the author's token for those.
+- **Health per member**: members who share their health data get their own sensors (*Medications Sam*, *Prevention due Sam*, *Weight Sam*, *Blood pressure Sam*, *Calories today Sam*).
+- **`add_task` with `member_id`** creates the task as that member (they become its creator, so a private task belongs to them). New entries in a connected member's own to-do list are created with their token too.
+- **Repair notice** when Yuvomi refuses a member's token (deleted or expired); it clears itself once the token works again.
+
+### Changed
+- README: use a **household** notification channel – Yuvomi sends reminders to all household channels plus the personal channels of their member, so additional members' reminders arrive instantly too. The task option is now described as "private tasks and tasks only for assignees", which is what it always included.
+
 ## 0.8.0 – 2026-12-17
 
 ### Added
