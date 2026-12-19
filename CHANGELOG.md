@@ -13,6 +13,8 @@ All notable changes to this integration. Versions follow `MAJOR.MINOR.PATCH`.
 - **Repair notice** when Yuvomi refuses a member's token (deleted or expired); it clears itself once the token works again.
 
 ### Changed
+- **Reminder times with time zone (#5).** `zeit` in the reminder rows (`erinnerungen`, `anstehend`) is now a local timestamp with offset, e.g. `2026-12-17T08:00:00+01:00`. Yuvomi stores UTC without an offset, which put automations off by one or two hours; the raw value stays available as `zeit_utc`.
+- README and setup dialog: in Yuvomi only administrators create API tokens – for another member create one with *Acts as* set to that member (#5).
 - README: use a **household** notification channel – Yuvomi sends reminders to all household channels plus the personal channels of their member, so additional members' reminders arrive instantly too. The task option is now described as "private tasks and tasks only for assignees", which is what it always included.
 
 ## 0.8.0 – 2026-12-17

@@ -75,7 +75,7 @@
       },
       "member_add": {
         "title": "Add a member",
-        "description": "Yuvomi shows reminders and private content only to their member. Add an API token created in **that member's** Yuvomi account and choose what Home Assistant may read. Shared data is visible to **everyone with access to Home Assistant** (dashboards, history). The member can also limit the token itself in Yuvomi.\n\n{error}",
+        "description": "Yuvomi shows reminders and private content only to their member. Add an API token for **that member** and choose what Home Assistant may read. In Yuvomi only administrators create API tokens: create one and set *Acts as* to this member (optionally limit its scopes). Shared data is visible to **everyone with access to Home Assistant** (dashboards, history). The member can also limit the token itself in Yuvomi.\n\n{error}",
         "data": {
           "token": "API token of the member",
           "member": "Member (only needed for tokens with scopes)",
@@ -1196,7 +1196,7 @@
     },
     "member_token_invalid": {
       "title": "Yuvomi token of {member} no longer works",
-      "description": "Yuvomi refuses the API token of {member} (deleted or expired). Their reminders and shared private data are missing in Home Assistant. Create a new token in their Yuvomi account and enter it under Settings → Devices & services → Yuvomi → Configure → Manage additional members → {member}."
+      "description": "Yuvomi refuses the API token of {member} (deleted or expired). Their reminders and shared private data are missing in Home Assistant. As a Yuvomi administrator, create a new token with *Acts as* set to them and enter it under Settings → Devices & services → Yuvomi → Configure → Manage additional members → {member}."
     }
   },
   "exceptions": {

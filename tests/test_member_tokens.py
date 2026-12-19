@@ -83,6 +83,11 @@ async def test_merges_shared_data(hass):
     d = entry.runtime_data.data
     assert sorted(r["id"] for r in d.reminders) == [31, 32]
     assert [r["id"] for r in d.reminders_upcoming] == [40]
+    rem = next(st for st in hass.states.async_all("sensor") if "anstehend" in st.attributes)
+    row = rem.attributes["anstehend"][0]
+    assert row["zeit_utc"] == "2026-12-20T07:00:00Z" and row["fuer"] == "Sam"
+    assert dt_util.parse_datetime(row["zeit"]) == dt_util.parse_datetime("2026-12-20T07:00:00+00:00")
+    assert row["zeit"][-6] in "+-"  # local time with offset
     assert 88 in {t["id"] for t in d.tasks} and d.task_via == {88: 2}
     assert {n["id"] for n in d.notes} == {1, 2}
     assert d.health_members[2]["medications"][0]["name"] == "Vitamin D"

@@ -179,6 +179,16 @@ def _leader(d: YuvomiData) -> str | None:
     return rows[0]["name"]
 
 
+def _local_iso(value: Any) -> str | None:
+    """'2026-12-17 07:00:00' (UTC, no offset) -> '2026-12-17T08:00:00+01:00' in the HA time zone."""
+    t = dt_util.parse_datetime(str(value or "").replace(" ", "T"))
+    if t is None:
+        return None
+    if t.tzinfo is None:
+        t = t.replace(tzinfo=dt_util.UTC)
+    return dt_util.as_local(t).isoformat()
+
+
 def _reminder_row(d: YuvomiData, r: dict[str, Any]) -> dict[str, Any]:
     owner = r.get("created_by")
     try:
@@ -190,7 +200,9 @@ def _reminder_row(d: YuvomiData, r: dict[str, Any]) -> dict[str, Any]:
         "titel": first(r, "title", "entity_title", "message"),
         "art": r.get("entity_type"),
         "objekt_id": r.get("entity_id"),
-        "zeit": r.get("remind_at"),
+        # Yuvomi stores UTC without an offset – give a local timestamp with offset, keep the raw value
+        "zeit": _local_iso(r.get("remind_at")),
+        "zeit_utc": r.get("remind_at"),
         "fuer_id": owner,
         "fuer": name,
     }

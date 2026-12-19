@@ -75,7 +75,7 @@
       },
       "member_add": {
         "title": "Mitglied hinzufügen",
-        "description": "Yuvomi zeigt Erinnerungen und private Inhalte nur dem jeweiligen Mitglied. Füge einen API-Schlüssel hinzu, der im Yuvomi-Konto **dieses Mitglieds** erstellt wurde, und wähle, was Home Assistant lesen darf. Geteilte Daten sind für **alle mit Zugriff auf Home Assistant** sichtbar (Dashboards, Verlauf). Das Mitglied kann den Schlüssel in Yuvomi zusätzlich selbst einschränken.\n\n{error}",
+        "description": "Yuvomi zeigt Erinnerungen und private Inhalte nur dem jeweiligen Mitglied. Füge einen API-Schlüssel für **dieses Mitglied** hinzu und wähle, was Home Assistant lesen darf. In Yuvomi erstellen nur Administratoren API-Schlüssel: einen neuen anlegen und ihn über *Acts as* diesem Mitglied zuordnen (Berechtigungen optional einschränken). Geteilte Daten sind für **alle mit Zugriff auf Home Assistant** sichtbar (Dashboards, Verlauf). Das Mitglied kann den Schlüssel in Yuvomi zusätzlich selbst einschränken.\n\n{error}",
         "data": {
           "token": "API-Schlüssel des Mitglieds",
           "member": "Mitglied (nur bei Schlüsseln mit Berechtigungen nötig)",
@@ -1196,7 +1196,7 @@
     },
     "member_token_invalid": {
       "title": "Yuvomi-Schlüssel von {member} funktioniert nicht mehr",
-      "description": "Yuvomi lehnt den API-Schlüssel von {member} ab (gelöscht oder abgelaufen). Seine Erinnerungen und geteilten privaten Daten fehlen in Home Assistant. Erstelle im Yuvomi-Konto einen neuen Schlüssel und trage ihn ein unter Einstellungen → Geräte & Dienste → Yuvomi → Konfigurieren → Weitere Mitglieder verwalten → {member}."
+      "description": "Yuvomi lehnt den API-Schlüssel von {member} ab (gelöscht oder abgelaufen). Seine Erinnerungen und geteilten privaten Daten fehlen in Home Assistant. Erstelle als Yuvomi-Administrator einen neuen Schlüssel, ordne ihn über *Acts as* diesem Mitglied zu und trage ihn ein unter Einstellungen → Geräte & Dienste → Yuvomi → Konfigurieren → Weitere Mitglieder verwalten → {member}."
     }
   },
   "exceptions": {
