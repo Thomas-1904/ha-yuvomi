@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime, time
 import logging
 import re
+from datetime import date, datetime, time
 from typing import Any
 
 from homeassistant.components.todo import (
@@ -643,7 +643,7 @@ class YuvomiHousekeepingTodo(YuvomiEntity, TodoListEntity):
         super().__init__(coordinator, "todo", "housekeeping")
 
     def _due_ids(self) -> set[str]:
-        from .sensor import _housekeeping_due  # noqa: PLC0415
+        from .sensor import _housekeeping_due
 
         return {str(t.get("id")) for t in _housekeeping_due(self.coordinator.data)}
 

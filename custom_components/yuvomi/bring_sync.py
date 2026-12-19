@@ -19,7 +19,11 @@ from datetime import timedelta
 from typing import Any
 
 from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
-from homeassistant.helpers.event import async_call_later, async_track_state_change_event, async_track_time_interval
+from homeassistant.helpers.event import (
+    async_call_later,
+    async_track_state_change_event,
+    async_track_time_interval,
+)
 from homeassistant.helpers.storage import Store
 
 from .api import YuvomiError, as_list
@@ -143,7 +147,7 @@ class BringSync:
             try:
                 result = await self._sync()
                 self.last_error = None
-            except (YuvomiError, Exception) as err:  # noqa: BLE001 – Abgleich darf HA nie stören
+            except (YuvomiError, Exception) as err:
                 self.last_error = str(err)
                 _LOGGER.warning("Bring sync failed: %s", err)
                 return {}
@@ -176,8 +180,8 @@ class BringSync:
                     out[k] = it
             return out
 
-        y_open = lambda i: not i.get("is_checked")  # noqa: E731
-        b_open = lambda i: i.get("status") == "needs_action"  # noqa: E731
+        y_open = lambda i: not i.get("is_checked")
+        b_open = lambda i: i.get("status") == "needs_action"
         Y = pick(y_raw, y_open)
         B = pick(b_raw, b_open)
 

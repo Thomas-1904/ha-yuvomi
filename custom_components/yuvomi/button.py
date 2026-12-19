@@ -16,8 +16,8 @@ from homeassistant.util import dt as dt_util
 from .api import YuvomiError
 from .const import CONF_BRING_LIST, DOMAIN
 from .coordinator import YuvomiCoordinator
-from .util import txt
 from .entity import YuvomiEntity, module_available
+from .util import txt
 
 
 async def async_setup_entry(

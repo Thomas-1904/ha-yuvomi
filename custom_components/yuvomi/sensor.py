@@ -19,9 +19,9 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util import dt as dt_util
 
-from .util import txt
-from .coordinator import YuvomiCoordinator, YuvomiData, first, parse_date
+from .coordinator import YuvomiCoordinator, YuvomiData, parse_date
 from .entity import YuvomiEntity, module_available
+from .util import txt
 
 
 def _num(value: Any) -> float | None:
@@ -440,4 +440,4 @@ class YuvomiBringSyncSensor(YuvomiEntity, SensorEntity):
         return {"bring": s.bring, "liste": s.list_id, "ergebnis": s.last_result, "fehler": s.last_error}
 
 
-from .sensor_v2 import SENSORS_V2, setup_dynamic  # noqa: E402
+from .sensor_v2 import SENSORS_V2, setup_dynamic

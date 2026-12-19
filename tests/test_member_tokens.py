@@ -42,6 +42,11 @@ class MultiFake(Fake):
             return {"data": [{"id": rid, "entity_type": "task", "entity_id": 5, "remind_at": "2026-12-17T07:00:00Z", "created_by": owner}]}
         if method == "GET" and path == "/api/v1/reminders/upcoming":
             return {"data": [] if tok == "t" else [{"id": 40, "entity_type": "event", "entity_id": 9, "remind_at": "2026-12-20T07:00:00Z", "created_by": 2}]}
+        if method == "GET" and path == "/api/v1/tasks/completions":
+            rows = [{"id": 500, "task_id": 5, "person_user_id": 1, "points": 2, "completed_at": dt_util.utcnow().isoformat()}]
+            if tok == "sam":
+                rows.append({"id": 501, "task_id": 88, "person_user_id": 2, "points": 5, "completed_at": dt_util.utcnow().isoformat()})
+            return {"data": rows}
         if method == "GET" and path == "/api/v1/tasks" and tok == "sam":
             return {"tasks": [*TASKS, {"id": 88, "title": "Geschenk", "status": "open", "visibility": "private", "created_by": 2}]}
         if method == "GET" and path == "/api/v1/notes":
@@ -89,6 +94,7 @@ async def test_merges_shared_data(hass):
     assert dt_util.parse_datetime(row["zeit"]) == dt_util.parse_datetime("2026-12-20T07:00:00+00:00")
     assert row["zeit"][-6] in "+-"  # local time with offset
     assert 88 in {t["id"] for t in d.tasks} and d.task_via == {88: 2}
+    assert sorted(c["id"] for c in d.completions) == [500, 501]
     assert {n["id"] for n in d.notes} == {1, 2}
     assert d.health_members[2]["medications"][0]["name"] == "Vitamin D"
     assert entry.runtime_data.main_user_id == 1

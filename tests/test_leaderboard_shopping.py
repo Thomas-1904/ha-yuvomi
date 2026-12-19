@@ -1,6 +1,7 @@
 """Leaderboard from Yuvomi data and shopping categories."""
 
 from datetime import datetime
+
 import pytest
 from homeassistant.util import dt as dt_util
 

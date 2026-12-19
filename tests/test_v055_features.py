@@ -7,7 +7,8 @@ from typing import Any
 from unittest.mock import patch
 
 from homeassistant.const import CONF_TOKEN, CONF_URL
-from homeassistant.helpers import entity_registry as er, issue_registry as ir
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 

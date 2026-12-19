@@ -13,6 +13,7 @@ All notable changes to this integration. Versions follow `MAJOR.MINOR.PATCH`.
 - **New blueprint "Reminders to the right phone"**: a due reminder goes only to the phone of the member it belongs to – for every connected member – with a "Dismiss" button and, for reminders on a task, "Done".
 - `yuvomi_changed` events for reminders carry `remind_at_local` (local time with offset).
 - **Diagnostics** list the additional members: what they share and whether their token works (never the token).
+- **Points and leaderboard** count completed private tasks of members who share their tasks – Yuvomi lists only completions of tasks the caller may see.
 - **Repair notice** when Yuvomi refuses a member's token (deleted or expired); it clears itself once the token works again.
 
 ### Changed

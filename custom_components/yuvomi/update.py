@@ -11,14 +11,13 @@ you that an update exists and links to what changed.
 
 from __future__ import annotations
 
-from datetime import timedelta
 import logging
 import re
 import time
+from datetime import timedelta
 from typing import Any
 
 import aiohttp
-
 from homeassistant.components.update import UpdateEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback

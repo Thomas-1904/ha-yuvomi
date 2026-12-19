@@ -8,18 +8,21 @@ import dataclasses
 from datetime import date, timedelta
 from typing import Any
 
-from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
+from homeassistant.components.sensor import (
+    SensorDeviceClass,
+    SensorEntity,
+    SensorStateClass,
+)
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util import dt as dt_util
 
+from . import leaderboard
 from .coordinator import YuvomiCoordinator, YuvomiData, first, parse_date
 from .entity import YuvomiEntity, module_available
-from .util import pantry_low
 from .sensor import YuvomiSensorDescription
-from . import leaderboard
-from .util import rrule_text, txt
+from .util import pantry_low, rrule_text, txt
 
 
 def _f(v: Any) -> float | None:

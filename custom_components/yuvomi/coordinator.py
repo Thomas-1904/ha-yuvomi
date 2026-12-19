@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable, Callable
 import copy
-from dataclasses import dataclass, field
-from datetime import date, timedelta
 import json
 import logging
 import time
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field
+from datetime import date, timedelta
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
@@ -18,7 +18,14 @@ from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
-from .api import YuvomiApiError, YuvomiAuthError, YuvomiClient, YuvomiError, as_list, unwrap
+from .api import (
+    YuvomiApiError,
+    YuvomiAuthError,
+    YuvomiClient,
+    YuvomiError,
+    as_list,
+    unwrap,
+)
 from .const import (
     CONF_EVENTS,
     CONF_MODULES,
@@ -254,6 +261,13 @@ class YuvomiCoordinator(DataUpdateCoordinator[YuvomiData]):
                     )
                 except YuvomiApiError:
                     d.completions = prev.completions
+                # Yuvomi lists only completions of tasks the caller may see: add those of
+                # private tasks of members who share their tasks (points, leaderboard)
+                for uid, client in sharing("tasks"):
+                    d.completions = merge(
+                        d.completions,
+                        await member_get(uid, client, "/api/v1/tasks/completions", {"limit": 200}, "completions"),
+                    )
             if self.on("rewards") and not full and d.modules_ok.get("rewards") and _changed(prev.tasks, d.tasks):
                 await rewards()
 
