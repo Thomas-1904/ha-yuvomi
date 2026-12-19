@@ -1,0 +1,162 @@
+blueprint:
+  name: Yuvomi – reminders to the right phone
+  description: >
+    When a Yuvomi reminder becomes due, it goes only to the phone of the member it belongs
+    to. With additional members connected (Options → Manage additional members, sharing
+    "Reminders"), this covers everyone in the family, not just the owner of the main token.
+
+    Names must match the Yuvomi member names (first name is enough). Reminders of members
+    not listed below go to the fallback (leave empty to skip them).
+
+    Buttons on the phone: "Dismiss" dismisses the reminder in Yuvomi (with that member's
+    token), and for reminders on a task "Done" completes the task. Requires the Home
+    Assistant Companion app.
+
+    If you also use the blueprint "notifications to the assigned person", Yuvomi's own push
+    for a reminder may arrive there as well – turn off reminder notifications for the
+    Home Assistant channel in Yuvomi, or use only one of the two for reminders.
+  domain: automation
+  source_url: https://github.com/Thomas-1904/ha-yuvomi/blob/main/blueprints/automation/yuvomi/reminder_to_owner.yaml
+  input:
+    person_1_name:
+      name: Person 1 – Yuvomi name
+      selector: {text: {}}
+    person_1_notify:
+      name: Person 1 – notify action
+      description: e.g. notify.mobile_app_pixel_8
+      selector: {text: {}}
+    person_2_name:
+      name: Person 2 – Yuvomi name
+      default: ""
+      selector: {text: {}}
+    person_2_notify:
+      name: Person 2 – notify action
+      default: ""
+      selector: {text: {}}
+    person_3_name:
+      name: Person 3 – Yuvomi name
+      default: ""
+      selector: {text: {}}
+    person_3_notify:
+      name: Person 3 – notify action
+      default: ""
+      selector: {text: {}}
+    person_4_name:
+      name: Person 4 – Yuvomi name
+      default: ""
+      selector: {text: {}}
+    person_4_notify:
+      name: Person 4 – notify action
+      default: ""
+      selector: {text: {}}
+    fallback_notify:
+      name: Fallback notify action (optional)
+      description: For reminders of members not listed above. Empty = do not send.
+      default: ""
+      selector: {text: {}}
+    action_buttons:
+      name: Buttons on the notification
+      default: true
+      selector: {boolean: {}}
+    dismiss_label:
+      name: Label of the "Dismiss" button
+      default: Dismiss
+      selector: {text: {}}
+    done_label:
+      name: Label of the "Done" button (reminders on a task)
+      default: Done
+      selector: {text: {}}
+    click_url:
+      name: Open when tapped (optional)
+      description: Dashboard path that opens when the notification is tapped, e.g. /lovelace/0
+      default: ""
+      selector: {text: {}}
+
+mode: queued
+max: 20
+
+triggers:
+  - trigger: event
+    id: reminder
+    event_type: yuvomi_changed
+    event_data:
+      resource: reminder
+      action: created
+  - trigger: event
+    id: button
+    event_type: mobile_app_notification_action
+
+actions:
+  - variables:
+      action_buttons: !input action_buttons
+      dismiss_label: !input dismiss_label
+      done_label: !input done_label
+      click_url: !input click_url
+      fallback: !input fallback_notify
+      people:
+        - name: !input person_1_name
+          notify: !input person_1_notify
+        - name: !input person_2_name
+          notify: !input person_2_notify
+        - name: !input person_3_name
+          notify: !input person_3_notify
+        - name: !input person_4_name
+          notify: !input person_4_notify
+  - if:
+      - condition: trigger
+        id: button
+    then:
+      # YUVOMIREM|DISMISS|<reminder id>|<member id>  or  YUVOMIREM|DONE|<task id>|<member id>
+      - variables:
+          parts: "{{ (trigger.event.data.action | default('')).split('|') }}"
+      - condition: template
+        value_template: "{{ parts | count == 4 and parts[0] == 'YUVOMIREM' and parts[2] | int(0) > 0 }}"
+      - variables:
+          target: "{{ parts[2] | int }}"
+          member: "{{ parts[3] | int(0) }}"
+      - choose:
+          - conditions: "{{ parts[1] == 'DISMISS' }}"
+            sequence:
+              - action: yuvomi.dismiss_reminder
+                data: "{{ {'reminder_id': target} }}"
+          - conditions: "{{ parts[1] == 'DONE' }}"
+            sequence:
+              - action: yuvomi.complete_task
+                data: >-
+                  {% set d = {'task_id': target, 'status': 'done'} %}
+                  {% if member %}{% set d = dict(d, done_by_user_id=member) %}{% endif %}
+                  {{ d }}
+      - stop: Button handled
+  - variables:
+      ev: "{{ trigger.event.data }}"
+      owner: "{{ (ev.created_by_name or '') | lower | regex_replace(' .*$', '') }}"
+      target_notify: >-
+        {% set ns = namespace(n='') %}
+        {% for p in people if p.name and p.notify %}
+          {% if (p.name | lower | regex_replace(' .*$', '')) == owner %}{% set ns.n = p.notify %}{% endif %}
+        {% endfor %}
+        {{ ns.n or fallback }}
+      item: "{{ ev.item | default({}) }}"
+      title: "{{ ev.title or item.entity_title or item.message or 'Yuvomi' }}"
+      when: >-
+        {% set t = as_datetime(ev.remind_at_local) if ev.remind_at_local else none %}
+        {{ t.strftime('%H:%M') if t else '' }}
+  - condition: template
+    value_template: "{{ target_notify | length > 0 }}"
+  - action: "{{ target_notify }}"
+    data:
+      title: "⏰ {{ title }}"
+      message: >-
+        {{ ev.created_by_name ~ (' · ' ~ when if when else '') if ev.created_by_name else when or 'Yuvomi' }}
+      data: >-
+        {% set d = {'group': 'yuvomi-reminders', 'tag': 'yuvomi-reminder-' ~ ev.id} %}
+        {% if click_url %}{% set d = dict(d, url=click_url, clickAction=click_url) %}{% endif %}
+        {% if action_buttons %}
+          {% set member = ev.created_by | int(0) %}
+          {% set acts = [{'action': 'YUVOMIREM|DISMISS|' ~ ev.id ~ '|' ~ member, 'title': dismiss_label}] %}
+          {% if item.entity_type == 'task' and item.entity_id %}
+            {% set acts = acts + [{'action': 'YUVOMIREM|DONE|' ~ item.entity_id ~ '|' ~ member, 'title': done_label}] %}
+          {% endif %}
+          {% set d = dict(d, actions=acts) %}
+        {% endif %}
+        {{ d }}

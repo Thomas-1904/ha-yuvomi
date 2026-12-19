@@ -56,6 +56,18 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ConfigE
         "update_interval_s": coordinator.update_interval.total_seconds() if coordinator.update_interval else None,
         "enabled_modules": sorted(coordinator.modules),
     }
+    # Additional members: who is connected, what they share, whether the token works – never the token
+    out["additional_members"] = [
+        {
+            "user_id": uid,
+            "share": sorted(share),
+            "token_refused": uid in coordinator.member_auth_failed,
+            "health_data": uid in (data.health_members if data is not None else {}),
+            "tasks_only_via_member": sum(1 for v in (data.task_via.values() if data is not None else []) if v == uid),
+        }
+        for uid, (_client, share) in coordinator.member_clients.items()
+    ]
+    out["main_user_id_known"] = coordinator.main_user_id is not None
     if data is not None:
         out["modules_ok"] = data.modules_ok
         out["data"] = {

@@ -96,6 +96,32 @@ async def test_merges_shared_data(hass):
     assert meds and meds[0].state == "1"
 
 
+async def test_reminder_event_and_diagnostics(hass):
+    from custom_components.yuvomi.diagnostics import async_get_config_entry_diagnostics
+
+    fake = MultiFake()
+    entry = await _setup_multi(hass, fake)
+    events = []
+    hass.bus.async_listen("yuvomi_changed", lambda e: events.append(e.data))
+    orig = fake.route
+
+    async def more(client, method, path, json=None, params=None, **kw):
+        if method == "GET" and path == "/api/v1/reminders/pending" and client._token == "sam":
+            return {"data": [{"id": 32, "remind_at": "2026-12-17T07:00:00Z", "created_by": 2},
+                             {"id": 33, "remind_at": "2026-12-17 09:30:00", "created_by": 2, "entity_type": "task", "entity_id": 88}]}
+        return await orig(client, method, path, json, params, **kw)
+
+    with patch.object(YuvomiClient, "request", autospec=True, side_effect=more):
+        await entry.runtime_data.async_refresh()
+        await hass.async_block_till_done()
+        diag = await async_get_config_entry_diagnostics(hass, entry)
+    ev = next(e for e in events if e["resource"] == "reminder" and e["id"] == 33)
+    assert ev["created_by_name"] == "Sam"
+    assert dt_util.parse_datetime(ev["remind_at_local"]) == dt_util.parse_datetime("2026-12-17T09:30:00+00:00")
+    assert diag["additional_members"][0]["user_id"] == 2 and diag["additional_members"][0]["token_refused"] is False
+    assert "sam" not in str(diag)
+
+
 async def test_only_reminders_by_default(hass):
     fake = MultiFake()
     entry = await _setup_multi(hass, fake, share=["reminders"])

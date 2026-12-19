@@ -10,6 +10,9 @@ All notable changes to this integration. Versions follow `MAJOR.MINOR.PATCH`.
 - **Notes**: private notes of members who share them; `pin_note` / `check_note_item` use the author's token for those.
 - **Health per member**: members who share their health data get their own sensors (*Medications Sam*, *Prevention due Sam*, *Weight Sam*, *Blood pressure Sam*, *Calories today Sam*).
 - **`add_task` with `member_id`** creates the task as that member (they become its creator, so a private task belongs to them). New entries in a connected member's own to-do list are created with their token too.
+- **New blueprint "Reminders to the right phone"**: a due reminder goes only to the phone of the member it belongs to – for every connected member – with a "Dismiss" button and, for reminders on a task, "Done".
+- `yuvomi_changed` events for reminders carry `remind_at_local` (local time with offset).
+- **Diagnostics** list the additional members: what they share and whether their token works (never the token).
 - **Repair notice** when Yuvomi refuses a member's token (deleted or expired); it clears itself once the token works again.
 
 ### Changed

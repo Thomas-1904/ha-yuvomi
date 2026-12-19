@@ -102,7 +102,7 @@ Settings → Devices & services → Yuvomi → *Configure*:
 - **Check for new Yuvomi versions** (on by default): asks the public GitHub API every 6 hours for the latest Yuvomi release tag and shows an update under Settings → Updates. Nothing about your instance is sent.
 - **Bring list** and **Yuvomi shopping list** for the Bring sync (empty = off).
 - **Additional members**: Yuvomi shows reminders and private content only to the member they belong to, so with one token Home Assistant never sees those of the others. Under *Manage additional members* add an API token for **each further member** – in Yuvomi only administrators create API tokens: create one and set *Acts as* to that member (optionally limit its scopes); the member is detected automatically (for tokens with scopes, pick it from the list). Per member you choose what Home Assistant may read – changeable at any time without re-entering the token:
-  - **Reminders** (on by default): their due reminders go into the reminders sensor and the `yuvomi_changed` events, upcoming ones of the next 7 days into its `anstehend` attribute – each with the member (`fuer`, `fuer_id`) and the time as local timestamp with offset (`zeit`; Yuvomi's raw UTC value in `zeit_utc`).
+  - **Reminders** (on by default): their due reminders go into the reminders sensor and the `yuvomi_changed` events, upcoming ones of the next 7 days into its `anstehend` attribute (the events carry `remind_at_local`) – each with the member (`fuer`, `fuer_id`) and the time as local timestamp with offset (`zeit`; Yuvomi's raw UTC value in `zeit_utc`).
   - **Private tasks and tasks only for assignees**: in the to-do lists; completing, editing or deleting them uses that member's token.
   - **Private calendar events and events only for assignees**: in the family calendar; editing and deleting uses that member's token.
   - **Private notes**: in the notes sensors (notes module).
@@ -155,6 +155,7 @@ The integration's entities work with Home Assistant's voice assistant out of the
 |---|---|
 | Notifications to the assigned person – task notifications go only to the people the task is assigned to (with "Done" / "Tomorrow" buttons), everything else to everyone | [![Import](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FThomas-1904%2Fha-yuvomi%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fyuvomi%2Fnotify_assignees.yaml) |
 | Appliance finished → task – e.g. "Empty the washing machine", no duplicates while one is open | [![Import](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FThomas-1904%2Fha-yuvomi%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fyuvomi%2Fappliance_done_task.yaml) |
+| Reminders to the right phone – a due reminder goes only to the member it belongs to (all connected members), with "Dismiss" and, for task reminders, "Done" buttons | [![Import](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FThomas-1904%2Fha-yuvomi%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fyuvomi%2Freminder_to_owner.yaml) |
 
 ## Troubleshooting
 

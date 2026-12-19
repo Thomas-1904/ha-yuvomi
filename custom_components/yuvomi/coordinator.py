@@ -503,6 +503,11 @@ class YuvomiCoordinator(DataUpdateCoordinator[YuvomiData]):
         if resource in ("task", "reminder"):  # a reminder belongs to the member who asked for it
             payload["created_by"] = item.get("created_by")
             payload["created_by_name"] = self.creator_name(item)
+        if resource == "reminder" and item.get("remind_at"):
+            # Yuvomi stores UTC without an offset – local time with offset for automations
+            t = dt_util.parse_datetime(str(item["remind_at"]).replace(" ", "T"))
+            if t is not None:
+                payload["remind_at_local"] = dt_util.as_local(t if t.tzinfo else t.replace(tzinfo=dt_util.UTC)).isoformat()
         self.hass.bus.async_fire(EVENT_CHANGED, payload)
 
     # --- Hilfen --------------------------------------------------------------
