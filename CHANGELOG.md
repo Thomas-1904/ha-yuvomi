@@ -4,6 +4,8 @@ All notable changes to this integration. Versions follow `MAJOR.MINOR.PATCH`.
 
 ## Unreleased
 
+## 0.9.0 – 2026-12-22
+
 ### Added
 - **Choose per member what Home Assistant may read.** *Manage additional members* now lists the connected members; for each you pick what is shared – **reminders** (default), **private tasks and tasks only for assignees**, **private calendar events and events only for assignees**, **private notes**, **health** – and can renew the token or remove the member, without re-entering anything else. Members connected with 0.8.0 keep what they had.
 - **Family calendar** includes the private events and events only for assignees of members who share their calendar; editing and deleting them uses that member's token.
