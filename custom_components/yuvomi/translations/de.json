@@ -831,7 +831,7 @@
         },
         "category": {
           "name": "Kategorie",
-          "description": ""
+          "description": "Ohne Angabe landet die Ausgabe unter „Finanzdienstleistungen und Sonstiges“ – dort wählt Yuvomi die Unterkategorie „Kredite / Zinsen“, also besser eine Kategorie angeben."
         },
         "subcategory": {
           "name": "Unterkategorie",
@@ -1188,6 +1188,42 @@
           "description": "Als dieses Mitglied ausführen (Mitglieds-ID). Braucht dessen Schlüssel unter Optionen → Weitere Mitglieder."
         }
       }
+    },
+    "take_from_pantry": {
+      "name": "Aus Vorrat entnehmen",
+      "description": "Nimmt eine Menge aus dem Vorrat (ab Yuvomi 2.101). Mit Namen wird zuerst die Charge genommen, die zuerst abläuft.",
+      "fields": {
+        "name": {
+          "name": "Artikel",
+          "description": "Name wie in Yuvomi; entweder dieser oder die Artikel-ID"
+        },
+        "item_id": {
+          "name": "Artikel-ID",
+          "description": "Eine bestimmte Charge"
+        },
+        "amount": {
+          "name": "Menge",
+          "description": "In der Einheit des Vorratsartikels"
+        },
+        "config_entry_id": {
+          "name": "Instanz",
+          "description": "Nur bei mehreren Instanzen"
+        }
+      }
+    },
+    "take_recipe_from_pantry": {
+      "name": "Rezept aus Vorrat entnehmen",
+      "description": "Zieht die Zutaten eines gekochten Rezepts vom Vorrat ab (ab Yuvomi 2.101). Es zählen nur Zutaten, die in Yuvomi einem Vorratsprodukt zugeordnet sind; die Antwort nennt, was übersprungen wurde.",
+      "fields": {
+        "recipe_id": {
+          "name": "Rezept-ID",
+          "description": "Siehe Attribut des Rezepte-Sensors"
+        },
+        "config_entry_id": {
+          "name": "Instanz",
+          "description": "Nur bei mehreren Instanzen"
+        }
+      }
     }
   },
   "issues": {
@@ -1272,6 +1308,12 @@
     },
     "vital_value": {
       "message": "Bitte einen Wert für diese Messung angeben."
+    },
+    "needs_version": {
+      "message": "Dafür ist Yuvomi {needed} oder neuer nötig (installiert: {version})."
+    },
+    "item_or_name": {
+      "message": "Bitte item_id oder name angeben."
     }
   }
 }

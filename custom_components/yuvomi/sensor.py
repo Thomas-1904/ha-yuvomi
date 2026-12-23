@@ -42,6 +42,13 @@ def _open_tasks(d: YuvomiData) -> int | None:
     return sum(1 for t in d.tasks if t.get("status") != "done")
 
 
+def _done_today(d: YuvomiData) -> int:
+    """Completed today. (Yuvomi's own `tasksDoneToday` only counts tasks that were also due today.)"""
+    today = dt_util.now().date()
+    times = (dt_util.parse_datetime(str(c.get("completed_at") or "").replace(" ", "T")) for c in d.completions)
+    return sum(1 for t in times if t and dt_util.as_local(t).date() == today)
+
+
 def _overdue_tasks(d: YuvomiData) -> int | None:
     v = d.dashboard.get("overdueTaskCount")
     if v is not None:
@@ -71,7 +78,7 @@ def _meal_state(d: YuvomiData) -> str | None:
             if m.get("meal_type") == kind:
                 return (m.get("title") or "")[:255]
     meals.sort(key=lambda m: order.get(m.get("meal_type"), 9))
-    return (meals[0].get("title") or "")[:255] if meals else "Nichts geplant"
+    return (meals[0].get("title") or "")[:255] if meals else ("Nichts geplant" if d.german else "Nothing planned")
 
 
 def _meal_attrs(d: YuvomiData) -> dict[str, Any]:
@@ -148,11 +155,16 @@ def _housekeeping_due(d: YuvomiData) -> list[dict[str, Any]]:
     return due
 
 
+def household_currency(d: YuvomiData) -> str:
+    return d.currency or "EUR"
+
+
 @dataclass(frozen=True, kw_only=True)
 class YuvomiSensorDescription(SensorEntityDescription):
     value_fn: Callable[[YuvomiData], Any]
     attrs_fn: Callable[[YuvomiData], dict[str, Any]] | None = None
     module: str = "core"
+    unit_fn: Callable[[YuvomiData], str | None] | None = None
 
 
 SENSORS: tuple[YuvomiSensorDescription, ...] = (
@@ -185,11 +197,7 @@ SENSORS: tuple[YuvomiSensorDescription, ...] = (
         translation_key="tasks_done_today",
         icon="mdi:check-all",
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda d: (
-            _len(d.dashboard.get("tasksDoneToday"))
-            if isinstance(d.dashboard.get("tasksDoneToday"), list)
-            else d.dashboard.get("tasksDoneToday")
-        ),
+        value_fn=_done_today,
     ),
     YuvomiSensorDescription(
         key="meal_today",
@@ -235,6 +243,9 @@ SENSORS: tuple[YuvomiSensorDescription, ...] = (
         if _pantry(d).get("todayCount") is not None
         else _pantry(d).get("count"),
         attrs_fn=lambda d: {
+            # the state counts today; these are the expired ones and all within Yuvomi's warning window
+            "abgelaufen": _pantry(d).get("expiredCount"),
+            "demnaechst": _pantry(d).get("total"),
             "artikel": [
                 {"name": i.get("name"), "mhd": i.get("expires_on") or i.get("best_before")}
                 for i in (_pantry(d).get("todayItems") or _pantry(d).get("items") or [])
@@ -299,7 +310,7 @@ SENSORS: tuple[YuvomiSensorDescription, ...] = (
         translation_key="budget_expenses",
         icon="mdi:cash-minus",
         device_class=SensorDeviceClass.MONETARY,
-        native_unit_of_measurement="EUR",
+        unit_fn=household_currency,
         suggested_display_precision=2,
         value_fn=lambda d: abs(_num(d.budget_summary.get("expenses")) or 0) if d.budget_summary else None,
         attrs_fn=lambda d: {
@@ -314,7 +325,7 @@ SENSORS: tuple[YuvomiSensorDescription, ...] = (
         translation_key="budget_balance",
         icon="mdi:scale-balance",
         device_class=SensorDeviceClass.MONETARY,
-        native_unit_of_measurement="EUR",
+        unit_fn=household_currency,
         suggested_display_precision=2,
         value_fn=lambda d: _num(d.budget_summary.get("balance")),
         module="budget",
@@ -367,6 +378,11 @@ class YuvomiSensor(YuvomiEntity, SensorEntity):
     @property
     def native_value(self) -> Any:
         return self.entity_description.value_fn(self.coordinator.data)
+
+    @property
+    def native_unit_of_measurement(self) -> str | None:
+        fn = self.entity_description.unit_fn
+        return fn(self.coordinator.data) if fn else super().native_unit_of_measurement
 
     @property
     def extra_state_attributes(self) -> dict[str, Any] | None:

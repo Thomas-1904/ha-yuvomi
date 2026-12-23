@@ -11,8 +11,8 @@ from homeassistant.util import dt as dt_util
 _DAYS = {"MO": "Mo", "TU": "Di", "WE": "Mi", "TH": "Do", "FR": "Fr", "SA": "Sa", "SU": "So"}
 
 
-def rrule_text(rule: str | None) -> str | None:
-    """RRULE in deutschen Klartext: 'FREQ=WEEKLY;INTERVAL=2;BYDAY=SU' -> 'alle 2 Wochen (So)'."""
+def rrule_text(rule: str | None, de: bool = True) -> str | None:
+    """RRULE as text: 'FREQ=WEEKLY;INTERVAL=2;BYDAY=SU' -> 'alle 2 Wochen (So)' / 'every 2 weeks (Su)'."""
     if not rule:
         return None
     parts = dict(p.split("=", 1) for p in str(rule).replace("RRULE:", "").split(";") if "=" in p)
@@ -21,17 +21,20 @@ def rrule_text(rule: str | None) -> str | None:
         n = int(parts.get("INTERVAL", "1"))
     except ValueError:
         n = 1
-    unit = {"DAILY": ("täglich", "Tage"), "WEEKLY": ("wöchentlich", "Wochen"),
-            "MONTHLY": ("monatlich", "Monate"), "YEARLY": ("jährlich", "Jahre")}.get(freq)
-    if not unit:
+    units = {
+        "DAILY": ("täglich", "Tage", "daily", "days"), "WEEKLY": ("wöchentlich", "Wochen", "weekly", "weeks"),
+        "MONTHLY": ("monatlich", "Monate", "monthly", "months"), "YEARLY": ("jährlich", "Jahre", "yearly", "years"),
+    }.get(freq)
+    if not units:
         return rule
-    txt = unit[0] if n == 1 else f"alle {n} {unit[1]}"
-    days = [_DAYS.get(d[-2:], d) for d in parts.get("BYDAY", "").split(",") if d]
+    once, many = units[:2] if de else units[2:]
+    text = once if n == 1 else f"{'alle' if de else 'every'} {n} {many}"
+    days = [(_DAYS.get(d[-2:], d) if de else d[-2:].capitalize()) for d in parts.get("BYDAY", "").split(",") if d]
     if days:
-        txt += f" ({', '.join(days)})"
-    if parts.get("BYMONTHDAY"):
-        txt += f" (am {parts['BYMONTHDAY']}.)"
-    return txt
+        text += f" ({', '.join(days)})"
+    if day := parts.get("BYMONTHDAY"):
+        text += f" (am {day}.)" if de else f" (on day {day})"
+    return text
 
 
 def _ver(v: Any) -> tuple[int, ...]:
@@ -74,21 +77,37 @@ def txt(hass: Any, de: str, en: str) -> str:
     return de if is_de(hass) else en
 
 
+# Yuvomi returns these as 0/1 but some of its endpoints only take true/false
+_BOOL_FIELDS = {"all_day", "countdown", "archived", "active", "enabled", "reminder_enabled"}
+EVENT_FIELDS = {
+    "title", "description", "location", "start_datetime", "end_datetime", "all_day", "color", "icon",
+    "recurrence_rule", "assigned_to", "visibility", "countdown", "local_calendar_id",
+}
+
+
 def echo_body(current: dict, skip) -> dict:
     """Aktuellen Stand fürs Zurückschicken per PUT aufbereiten.
 
     Leere (None) Felder werden weggelassen – Yuvomi prüft z. B. ``rotation_pool``
-    streng und lehnt ``null`` ab. Listen aus Objekten (z. B. Mitglieder) werden
-    auf ihre IDs reduziert.
+    streng und lehnt ``null`` ab.
     """
-    body: dict = {}
-    for k, v in current.items():
-        if k in skip or v is None:
-            continue
-        if isinstance(v, list) and v and all(isinstance(x, dict) and "id" in x for x in v):
-            v = [x["id"] for x in v]
-        body[k] = v
+    body = {
+        k: bool(v) if k in _BOOL_FIELDS and v in (0, 1) else v
+        for k, v in current.items()
+        if k not in skip and v is not None
+    }
+    # Yuvomi returns only the first assignee in `assigned_to`; everybody is in `assigned_users`
+    # (sending just the first one back would drop the others)
+    body.pop("assigned_users", None)
+    everyone = [u["id"] for u in current.get("assigned_users") or [] if isinstance(u, dict) and "id" in u]
+    if everyone and "assigned_to" not in skip:
+        body["assigned_to"] = sorted(everyone, key=lambda i: i != current.get("assigned_to"))
     return body
+
+
+def echo_event(current: dict) -> dict:
+    """The editable part of a calendar event, ready to be sent back."""
+    return {k: v for k, v in echo_body(current, ()).items() if k in EVENT_FIELDS}
 
 
 def _num(v: Any) -> float | None:

@@ -831,7 +831,7 @@
         },
         "category": {
           "name": "Category",
-          "description": ""
+          "description": "Without one it is booked under \"Financial Services and Other\" – there Yuvomi picks the subcategory \"Loans / Interest\", so better give a category."
         },
         "subcategory": {
           "name": "Subcategory",
@@ -1188,6 +1188,42 @@
           "description": "Act as this member (member id). Needs their token under Options → Additional members."
         }
       }
+    },
+    "take_from_pantry": {
+      "name": "Take from pantry",
+      "description": "Takes an amount out of the pantry (Yuvomi 2.101+). With a name, the batch that expires first is used first.",
+      "fields": {
+        "name": {
+          "name": "Item",
+          "description": "Name as in Yuvomi; either this or the item ID"
+        },
+        "item_id": {
+          "name": "Item ID",
+          "description": "A particular batch"
+        },
+        "amount": {
+          "name": "Amount",
+          "description": "In the unit of the pantry item"
+        },
+        "config_entry_id": {
+          "name": "Instance",
+          "description": "Only with several instances"
+        }
+      }
+    },
+    "take_recipe_from_pantry": {
+      "name": "Take recipe from pantry",
+      "description": "Subtracts the ingredients of a cooked recipe from the pantry (Yuvomi 2.101+). Only ingredients linked to a pantry product in Yuvomi count; the response lists what was skipped.",
+      "fields": {
+        "recipe_id": {
+          "name": "Recipe ID",
+          "description": "See the attribute of the recipes sensor"
+        },
+        "config_entry_id": {
+          "name": "Instance",
+          "description": "Only with several instances"
+        }
+      }
     }
   },
   "issues": {
@@ -1272,6 +1308,12 @@
     },
     "vital_value": {
       "message": "Please give a value for this measurement."
+    },
+    "needs_version": {
+      "message": "This needs Yuvomi {needed} or newer (installed: {version})."
+    },
+    "item_or_name": {
+      "message": "Provide item_id or name."
     }
   }
 }

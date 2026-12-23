@@ -4,9 +4,19 @@ All notable changes to this integration. Versions follow `MAJOR.MINOR.PATCH`.
 
 ## Unreleased
 
-Checked against Yuvomi 2.101.1. No path the integration uses changed; comparing every field name with Yuvomi's server code turned up several older mistakes in the experimental modules.
+Tested against a running Yuvomi 2.101.1 with demo data in every module: all sensors, to-do lists, calendars, buttons and actions. No path the integration uses changed, but this turned up several older mistakes.
 
 ### Fixed
+- **Editing a task or event dropped people**: with several assignees, only the first one was kept when the entry was edited in Home Assistant. Now everybody stays.
+- **All-day events over several days** ended one day too early in the family calendar.
+- **`yuvomi.update` for recipes** cleared notes and ingredients when only something else was changed; for **events** it was refused; for **inventory items** with dates it could fail.
+- **`yuvomi.housekeeper_check`** (`in`) was refused by Yuvomi because the daily rate was missing.
+- **`yuvomi.loan_payment`** with an amount was refused (sent as text).
+- **Done today** only counted tasks that were also due today; it now counts everything completed today.
+- **Pantry list**: a changed description was silently lost; it is now saved as the note (shown as "location · note").
+- **Currency**: budget, loans and shared expenses always said EUR; they now use the household currency.
+- **English texts**: "Nichts geplant", "Frei" and recurrence rules were German in an English Home Assistant; a medication's stock was called "Pantry …" (now "Stock …").
+- **Deadlines calendar** no longer lists payments of disabled or completed subscriptions.
 - **Leaderboard and weekly points stayed at 0 with the rewards module on**: the points were read from the wrong field of Yuvomi's points history. Corrections now count, and points of a reopened task are taken back; redeeming a reward still does not lower what was earned.
 - **`yuvomi.add_vital`** stored the measurement without its value, because Yuvomi names the fields differently. Entries created with it before are empty and need to be entered again. The type is now a selection of what Yuvomi knows – since 2.101 it refuses anything else (`pulse` is part of a blood pressure entry).
 - **Blood pressure sensor** showed `None/None`; the **weight sensor** now converts lb, g and stone to kg.
@@ -17,6 +27,9 @@ Checked against Yuvomi 2.101.1. No path the integration uses changed; comparing 
 - **Loans, medications, inventory**: loan title and instalment, dosage and stock unit, location and end of warranty were empty.
 
 ### Added
+- **`yuvomi.take_from_pantry`** (Yuvomi 2.101+): take an amount of an item out of the pantry, by name (the batch that expires first goes first) or item ID. The response says how much was taken, what is missing and what remains.
+- **`yuvomi.take_recipe_from_pantry`** (Yuvomi 2.101+): subtract the ingredients of a cooked recipe. Only ingredients linked to a pantry product in Yuvomi count; the response lists the skipped ones.
+- **Clearer errors**: when Yuvomi refuses a request, the message names the field.
 - **Pantry units** tube, roll, box and portion ("2 Rollen") with Yuvomi 2.101+.
 
 ### Changed

@@ -144,6 +144,10 @@ class YuvomiClient:
                 if resp.status >= 400:
                     msg = body.get("error") if isinstance(body, dict) else str(body)
                     reason = body.get("reason") if isinstance(body, dict) else None
+                    fields = body.get("fields") if isinstance(body, dict) else None
+                    if isinstance(fields, list):  # Yuvomi names what it refused: "amount (type)"
+                        bad = [f"{str(f.get('path') or '').removeprefix('body/')} ({f.get('rule')})" for f in fields if isinstance(f, dict)]
+                        msg = f"{msg} – {', '.join(bad)}" if bad else msg
                     raise YuvomiApiError(resp.status, msg or "Error", reason)
                 return body
         except (aiohttp.ClientConnectorCertificateError, aiohttp.ClientSSLError) as err:

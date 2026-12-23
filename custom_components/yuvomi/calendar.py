@@ -22,7 +22,7 @@ from .api import YuvomiError, as_list, unwrap
 from .const import DOMAIN
 from .coordinator import YuvomiCoordinator, parse_date
 from .entity import YuvomiEntity, module_available
-from .util import is_de, txt, warranty_end
+from .util import echo_event, is_de, txt, warranty_end
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -38,7 +38,6 @@ MEAL_NAMES = {
     "dinner": "Abendessen",
     "snack": "Snack",
 }
-_EVENT_FIELDS = {"title", "description", "location", "start_datetime", "end_datetime", "all_day", "color", "recurrence_rule", "assigned_to", "calendar_id", "reminder_minutes"}
 MEAL_NAMES_EN = {"breakfast": "Breakfast", "lunch": "Lunch", "dinner": "Dinner", "snack": "Snack"}
 
 
@@ -105,8 +104,8 @@ def _to_event(ev: dict[str, Any]) -> CalendarEvent | None:
     if all_day:
         s = start.date() if isinstance(start, datetime) else start
         e = end.date() if isinstance(end, datetime) else end
-        if e is None or e <= s:
-            e = s + timedelta(days=1)
+        # Yuvomi stores the last day, HA expects the day after it
+        e = s + timedelta(days=1) if e is None or e < s else e + timedelta(days=1)
         start, end = s, e
     elif end is None or not isinstance(end, datetime) or end <= start:
         end = start + timedelta(hours=1)
@@ -237,7 +236,7 @@ class YuvomiFamilyCalendar(YuvomiEntity, CalendarEntity):
             changes.pop("recurrence_rule", None)
         try:
             current = unwrap(await client.get(f"/api/v1/calendar/{uid}"))
-            body = {k: v for k, v in (current if isinstance(current, dict) else {}).items() if k in _EVENT_FIELDS}
+            body = echo_event(current if isinstance(current, dict) else {})
             body.update({k: v for k, v in changes.items() if v is not None or k in ("description", "location")})
             await client.put(f"/api/v1/calendar/{uid}", body)
         except YuvomiError as err:
@@ -550,6 +549,8 @@ class YuvomiDeadlineCalendar(YuvomiEntity, CalendarEntity):
                 if isinstance(td, dict):
                     add(td.get("date"), f"{td.get('label') or txt(h, 'Termin', 'Date')}: {name}", f"inv-d-{td.get('id')}")
         for sub in d.subscriptions:
+            if sub.get("enabled") in (0, False) or sub.get("status") in ("disabled", "completed"):
+                continue
             amount = sub.get("amount")
             add(
                 sub.get("next_payment_date") or sub.get("next_payment"),

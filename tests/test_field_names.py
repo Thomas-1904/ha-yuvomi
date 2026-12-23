@@ -11,18 +11,23 @@ import voluptuous as vol
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.util import dt as dt_util
 
+from custom_components.yuvomi.api import YuvomiApiError
+from custom_components.yuvomi.calendar import _to_event
 from custom_components.yuvomi.const import DOMAIN
 from custom_components.yuvomi.coordinator import YuvomiData
-from custom_components.yuvomi.sensor import SENSORS_V2  # first: sensor and sensor_v2 import each other
+from custom_components.yuvomi.sensor import (
+    SENSORS_V2,  # first: sensor and sensor_v2 import each other
+)
 from custom_components.yuvomi.sensor_v2 import (
     _shift_text,
     _split_net,
+    _split_unit,
     _subs_monthly,
     _today_shifts,
     _vital_value,
 )
 from custom_components.yuvomi.todo import pantry_unit
-from custom_components.yuvomi.util import warranty_end
+from custom_components.yuvomi.util import echo_body, echo_event, warranty_end
 
 from .test_v055_features import Fake, _setup
 
@@ -103,3 +108,91 @@ def test_warranty_and_units():
     assert pantry_unit("Rollen", "2.101.1") == "roll"
     assert pantry_unit("Rollen", "2.100.0") is None
     assert pantry_unit("Flaschen", "2.101.1") == "bottle"
+
+
+def test_echo_keeps_everybody_and_lists():
+    task = {"id": 1, "assigned_to": 4, "assigned_users": [{"id": 3}, {"id": 4}, {"id": 1}], "archived": 0, "phones": [{"id": 9, "value": "1"}]}
+    assert echo_body(task, {"id", "assigned_users"}) == {"assigned_to": [4, 3, 1], "archived": False, "phones": [{"id": 9, "value": "1"}]}
+    event = {"id": 1, "title": "x", "all_day": 0, "attachment_name": "a", "assigned_to": 2, "assigned_users": [{"id": 2}, {"id": 5}]}
+    assert echo_event(event) == {"title": "x", "all_day": False, "assigned_to": [2, 5]}
+
+
+def test_all_day_event_includes_last_day():
+    ev = _to_event({"id": 1, "title": "Urlaub", "all_day": 1, "start_datetime": "2026-12-27", "end_datetime": "2026-12-28"})
+    assert (ev.start, ev.end) == (date(2026, 12, 27), date(2026, 12, 29))
+    one = _to_event({"id": 1, "title": "x", "all_day": 1, "start_datetime": "2026-12-27T00:00", "end_datetime": "2026-12-27T00:00"})
+    assert one.end == date(2026, 12, 28)
+
+
+def test_household_currency():
+    d = YuvomiData()
+    d.currency = "CHF"
+    d.split = {"total_owed": [{"currency": "USD", "amount": "3"}], "total_owing": []}
+    assert (_split_net(d), _split_unit(d)) == (3, "USD")
+    d.split["total_owing"] = [{"currency": "CHF", "amount": "2"}]
+    assert (_split_net(d), _split_unit(d)) == (-2, "CHF")
+
+
+class PantryFake(Fake):
+    version = "2.101.1"
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.stock = {1: 1.0, 2: 0.5, 3: 9.0}
+
+    async def request(self, method: str, path: str, json: Any = None, params: Any = None, **kw: Any) -> Any:
+        self.calls.append((method, path, json))
+        if path == "/api/v1/version":
+            return {"version": self.version, "client_api": 1}
+        if path == "/api/v1/pantry" and method == "GET":
+            return {"data": [
+                {"id": 1, "name": "Rice", "unit": "kg", "quantity": self.stock[1], "expires_on": "2027-05-01"},
+                {"id": 2, "name": "Rice", "unit": "kg", "quantity": self.stock[2], "expires_on": "2027-01-01"},
+                {"id": 3, "name": "Rice", "unit": "bag", "quantity": self.stock[3], "expires_on": None},
+            ]}
+        if path.endswith("/take"):
+            pid = int(path.split("/")[-2])
+            taken = min(json["amount"], self.stock[pid])
+            self.stock[pid] -= taken
+            return {"data": {"id": pid, "quantity": self.stock[pid]}, "taken": taken}
+        if path == "/api/v1/recipes":
+            return {"data": [{"id": 7, "title": "Curry", "notes": "hot", "ingredients": [{"id": 1, "name": "Rice"}]}]}
+        if path.startswith("/api/v1/recipes/") and method == "GET":
+            raise YuvomiApiError(404, "Not found.")
+        if path == "/api/v1/housekeeping/workers":
+            return {"data": [{"id": 4, "daily_rate": 45, "rate_type": "daily"}]}
+        return await super().request(method, path, json, params, **kw)
+
+
+async def test_take_from_pantry(hass):
+    fake = PantryFake()
+    await _setup(hass, fake, ["pantry"])
+    with patch("custom_components.yuvomi.api.YuvomiClient.request", side_effect=fake.request):
+        result = await hass.services.async_call(DOMAIN, "take_from_pantry", {"name": " rice", "amount": 0.7}, blocking=True, return_response=True)
+    # the batch that expires first, then the next one; the bags are another unit
+    assert [c[1:] for c in fake.calls if c[1].endswith("/take")] == [("/api/v1/pantry/2/take", {"amount": 0.5}), ("/api/v1/pantry/1/take", {"amount": 0.2})]
+    assert result == {"name": "Rice", "unit": "kg", "taken": 0.7, "missing": 0, "remaining": 0.8}
+    with pytest.raises(ServiceValidationError):
+        await _call(hass, fake, "take_from_pantry", {"amount": 1})
+
+
+async def test_take_needs_new_yuvomi(hass):
+    fake = PantryFake()
+    fake.version = "2.100.0"
+    await _setup(hass, fake, ["pantry"])
+    with pytest.raises(ServiceValidationError):
+        await _call(hass, fake, "take_recipe_from_pantry", {"recipe_id": 7})
+
+
+async def test_recipe_update_keeps_the_rest_and_check_in_sends_rate(hass):
+    fake = PantryFake()
+    await _setup(hass, fake, ["pantry"])
+    await _call(hass, fake, "update", {"resource": "recipe", "id": "7", "data": {"title": "Curry 2"}})
+    assert ("PUT", "/api/v1/recipes/7", {"title": "Curry 2", "notes": "hot", "ingredients": [{"id": 1, "name": "Rice"}]}) in fake.calls
+    with pytest.raises(ServiceValidationError):
+        await _call(hass, fake, "update", {"resource": "recipe", "id": "8", "data": {"title": "x"}})
+    await _call(hass, fake, "housekeeper_check", {"direction": "in"})
+    body = next(c[2] for c in fake.calls if c[1].endswith("/check-in"))
+    assert (body["worker_id"], body["daily_rate"]) == (4, 45)
+    await _call(hass, fake, "loan_payment", {"loan_id": 1, "amount": "12.50"})
+    assert next(c[2] for c in fake.calls if c[1] == "/api/v1/budget/loans/1/payments")["amount"] == 12.5

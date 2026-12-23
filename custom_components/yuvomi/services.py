@@ -22,7 +22,7 @@ from .api import YuvomiError, as_list, unwrap
 from .const import DOMAIN, RESOURCES
 from .coordinator import YuvomiCoordinator
 from .shopping_cat import category_for, is_uncategorized
-from .util import echo_body, pantry_low
+from .util import _ver, echo_body, echo_event, pantry_low
 
 BASE = {vol.Optional("config_entry_id"): cv.string}
 OPT = SupportsResponse.OPTIONAL
@@ -150,8 +150,20 @@ def register_services(hass: HomeAssistant) -> None:
                 current = unwrap(await c.client.get(path))
             except YuvomiError:
                 current = None
+            if current is None and call.data["resource"] == "recipe":
+                # recipes cannot be read one by one, and Yuvomi clears notes and ingredients that are left out
+                try:
+                    recipes = as_list(await c.client.get("/api/v1/recipes"), "recipes")
+                except YuvomiError as err:
+                    raise HomeAssistantError(translation_domain=DOMAIN, translation_key="api_error", translation_placeholders={"error": str(err)}) from err
+                current = next((r for r in recipes if str(r.get("id")) == str(call.data["id"])), None)
+                if current is None:
+                    raise ServiceValidationError(translation_domain=DOMAIN, translation_key="item_not_found")
             if isinstance(current, dict):
-                body = {**echo_body(current, ("id", "created_at", "updated_at")), **body}
+                echo = echo_event(current) if call.data["resource"] == "event" else echo_body(current, ("id", "created_at", "updated_at"))
+                if call.data["resource"] == "inventory_item":
+                    echo.pop("tracked_dates", None)  # left out they stay; sent back they would get new ids
+                body = {**echo, **body}
         return _resp(call, await _run(c, method, path, body))
 
     async def delete(call: ServiceCall) -> None:
@@ -263,6 +275,62 @@ def register_services(hass: HomeAssistant) -> None:
         c = _coordinator(hass, call)
         await _run(c, "POST", "/api/v1/pantry/import-shopping", {"list_id": _first_list(c, call.data.get("list_id"))})
 
+    def _needs(c: YuvomiCoordinator, *version: int) -> None:
+        if c.data.version and _ver(c.data.version) < version:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="needs_version",
+                translation_placeholders={"needed": ".".join(map(str, version)), "version": c.data.version},
+            )
+
+    async def take_from_pantry(call: ServiceCall) -> ServiceResponse:
+        """Take an amount out of the pantry (Yuvomi subtracts, so parallel changes add up)."""
+        c = _coordinator(hass, call)
+        _needs(c, 2, 101)
+        try:
+            pantry = as_list(await c.client.get("/api/v1/pantry"), "items")
+        except YuvomiError as err:
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="api_error", translation_placeholders={"error": str(err)}) from err
+        if "item_id" not in call.data and "name" not in call.data:
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="item_or_name")
+        if "item_id" in call.data:
+            batches = [i for i in pantry if i.get("id") == call.data["item_id"]]
+        else:
+            name = " ".join(call.data["name"].split()).casefold()
+            batches = [i for i in pantry if " ".join(str(i.get("name") or "").split()).casefold() == name]
+            # several batches: the one that expires first goes first; never mix units
+            batches.sort(key=lambda i: (not float(i.get("quantity") or 0), i.get("expires_on") or "9999", i.get("id")))
+            batches = [i for i in batches if i.get("unit") == batches[0].get("unit")]
+        if not batches:
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="item_not_found")
+        left, taken = float(call.data["amount"]), 0.0
+        rest = {i["id"]: float(i.get("quantity") or 0) for i in batches}
+        try:
+            for batch in batches:
+                if left <= 0 or not rest[batch["id"]]:
+                    continue
+                result = await c.client.post(f"/api/v1/pantry/{batch['id']}/take", {"amount": round(min(left, rest[batch["id"]]), 2)})
+                got = float((result or {}).get("taken") or 0)
+                rest[batch["id"]] = float((unwrap(result) or {}).get("quantity") or 0)
+                taken, left = round(taken + got, 2), round(left - got, 2)
+        except YuvomiError as err:
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="api_error", translation_placeholders={"error": str(err)}) from err
+        finally:
+            await c.async_request_refresh()
+        if not call.return_response:
+            return None
+        return {"name": batches[0].get("name"), "unit": batches[0].get("unit"), "taken": taken, "missing": max(left, 0), "remaining": round(sum(rest.values()), 2)}
+
+    async def take_recipe_from_pantry(call: ServiceCall) -> ServiceResponse:
+        """Subtract a cooked recipe's ingredients – those the household linked to a pantry product in Yuvomi."""
+        c = _coordinator(hass, call)
+        _needs(c, 2, 101)
+        return _resp(call, await _run(c, "POST", f"/api/v1/recipes/{call.data['recipe_id']}/take-from-pantry", {}))
+
+    reg("take_from_pantry", take_from_pantry, {
+        vol.Exclusive("item_id", "item"): vol.Coerce(int), vol.Exclusive("name", "item"): cv.string,
+        vol.Required("amount"): vol.All(vol.Coerce(float), vol.Range(min=0.01)),
+    }, OPT)
+    reg("take_recipe_from_pantry", take_recipe_from_pantry, {vol.Required("recipe_id"): vol.Coerce(int)}, OPT)
     reg("add_task", add_task, {
         vol.Required("title"): cv.string, vol.Optional("description"): cv.string, vol.Optional("due_date"): cv.date, vol.Optional("due_time"): cv.time,
         vol.Optional("assigned_to"): vol.All(cv.ensure_list, [vol.Coerce(int)]),
@@ -300,20 +368,24 @@ def register_services(hass: HomeAssistant) -> None:
     async def housekeeper_check(call: ServiceCall) -> None:
         c = _coordinator(hass, call)
         body: dict[str, Any] = {"timezone": str(dt_util.get_default_time_zone())}
+        try:
+            workers = as_list(await c.client.get("/api/v1/housekeeping/workers"))
+        except YuvomiError:
+            workers = []
         if "worker_id" in call.data:
             body["worker_id"] = call.data["worker_id"]
         else:
             # Yuvomi needs the housekeeper; with exactly one profile it is unambiguous
-            try:
-                workers = as_list(await c.client.get("/api/v1/housekeeping/workers"))
-            except YuvomiError:
-                workers = []
             if len(workers) == 1 and workers[0].get("id") is not None:
                 body["worker_id"] = workers[0]["id"]
             elif len(workers) > 1:
                 raise ServiceValidationError(translation_domain=DOMAIN, translation_key="worker_required")
         if "extras" in call.data:
             body["extras"] = call.data["extras"]
+        worker = next((w for w in workers if w.get("id") == body.get("worker_id")), {})
+        if call.data["direction"] == "in" and worker.get("daily_rate") is not None:
+            # the visit's rate is mandatory (0 when paid by the hour); not sent if this token may not see amounts
+            body["daily_rate"] = 0 if worker.get("rate_type") == "hourly" else float(worker["daily_rate"])
         await _run(c, "POST", f"/api/v1/housekeeping/work-sessions/check-{call.data['direction']}", body)
 
     async def complete_inventory_date(call: ServiceCall) -> None:
@@ -363,7 +435,7 @@ def register_services(hass: HomeAssistant) -> None:
         vol.Optional("visibility"): vol.In(["private", "shared", "shared_amount"]),
     }, OPT)
     reg("renew_subscription", renew_subscription, {vol.Required("subscription_id"): vol.Coerce(int)})
-    reg("loan_payment", loan_payment, {vol.Required("loan_id"): vol.Coerce(int), vol.Optional("paid_date"): cv.date, vol.Optional("amount"): cv.string})
+    reg("loan_payment", loan_payment, {vol.Required("loan_id"): vol.Coerce(int), vol.Optional("paid_date"): cv.date, vol.Optional("amount"): vol.All(vol.Coerce(float), vol.Range(min=0.01))})
 
     # --- Belohnungen, Erinnerungen, Notizen -----------------------------------
 

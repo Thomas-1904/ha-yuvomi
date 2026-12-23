@@ -21,7 +21,7 @@ from homeassistant.util import dt as dt_util
 from . import leaderboard
 from .coordinator import YuvomiCoordinator, YuvomiData, first, parse_date
 from .entity import YuvomiEntity, module_available
-from .sensor import YuvomiSensorDescription
+from .sensor import YuvomiSensorDescription, household_currency
 from .util import pantry_low, rrule_text, txt, warranty_end
 
 
@@ -92,16 +92,31 @@ def _vital_value(v: dict[str, Any] | None) -> Any:
 _KG_PER = {"kg": 1, "g": 0.001, "lb": 0.45359237, "lbs": 0.45359237, "stone": 6.35029318}
 
 
-def _split_net(d: YuvomiData) -> float | None:
-    """What the others owe me minus what I owe (Yuvomi lists both per currency, always positive)."""
+def _split_rows(d: YuvomiData) -> tuple[str, list[tuple[dict[str, Any], int]]] | None:
+    """Currency and rows of the balance: the household currency, else the only other one there is."""
     if "total_owed" not in d.split and "total_owing" not in d.split:
         return None
+    home = household_currency(d)
     rows = [(r, 1) for r in d.split.get("total_owed") or []] + [(r, -1) for r in d.split.get("total_owing") or []]
-    # The sensor is in EUR; with other currencies only, show those instead of nothing
-    eur = [x for x in rows if (x[0].get("currency") or "EUR") == "EUR"]
-    if rows and not eur and len({r.get("currency") for r, _ in rows}) > 1:
-        return None  # sums over different currencies would be meaningless (see the details attribute)
-    return round(sum(sign * (_f(r.get("amount")) or 0) for r, sign in (eur or rows)), 2)
+    own = [x for x in rows if (x[0].get("currency") or home) == home]
+    others = {r.get("currency") for r, _ in rows}
+    if own or not rows:
+        return home, own
+    if len(others) == 1:
+        return str(others.pop()), rows
+    return None  # sums over different currencies would be meaningless (see the details attribute)
+
+
+def _split_net(d: YuvomiData) -> float | None:
+    """What the others owe me minus what I owe (Yuvomi lists both per currency, always positive)."""
+    if (found := _split_rows(d)) is None:
+        return None
+    return round(sum(sign * (_f(r.get("amount")) or 0) for r, sign in found[1]), 2)
+
+
+def _split_unit(d: YuvomiData) -> str:
+    found = _split_rows(d)
+    return found[0] if found else household_currency(d)
 
 
 def _today_shifts(d: YuvomiData) -> list[dict[str, Any]]:
@@ -184,7 +199,7 @@ def _recurring(d: YuvomiData) -> list[dict[str, Any]]:
         runs = [c for c in d.completions if c.get("series_id") == sid or c.get("task_id") == t.get("id")]
         last = max((_done_dt(c) for c in runs if _done_dt(c)), default=None)
         out.append({
-            "id": t.get("id"), "titel": t.get("title"), "regel": rrule_text(t.get("recurrence_rule")),
+            "id": t.get("id"), "titel": t.get("title"), "regel": rrule_text(t.get("recurrence_rule"), d.german),
             "faellig": t.get("due_date"), "uhrzeit": t.get("due_time"),
             "zugewiesen": [u.get("display_name") for u in t.get("assigned_users") or []],
             "erledigt": len(runs), "zuletzt": last.isoformat() if last else None,
@@ -287,19 +302,19 @@ SENSORS_V2: tuple[YuvomiSensorDescription, ...] = (
     ),
     YuvomiSensorDescription(
         key="subscriptions_monthly", translation_key="subscriptions_monthly", module="budget", icon="mdi:repeat",
-        device_class=SensorDeviceClass.MONETARY, native_unit_of_measurement="EUR", suggested_display_precision=2,
+        device_class=SensorDeviceClass.MONETARY, unit_fn=household_currency, suggested_display_precision=2,
         value_fn=_subs_monthly,
         attrs_fn=lambda d: {"abos": len(d.subscriptions)},
     ),
     YuvomiSensorDescription(
         key="loans_remaining", translation_key="loans_remaining", module="loans", icon="mdi:bank-outline",
-        device_class=SensorDeviceClass.MONETARY, native_unit_of_measurement="EUR", suggested_display_precision=2,
+        device_class=SensorDeviceClass.MONETARY, unit_fn=household_currency, suggested_display_precision=2,
         value_fn=lambda d: _f(first(d.loans_summary, "remaining_amount", "remaining_principal")),
         attrs_fn=lambda d: {"zusammenfassung": d.loans_summary},
     ),
     YuvomiSensorDescription(
         key="split_balance", translation_key="split_balance", module="split", icon="mdi:account-cash-outline",
-        device_class=SensorDeviceClass.MONETARY, native_unit_of_measurement="EUR", suggested_display_precision=2,
+        device_class=SensorDeviceClass.MONETARY, unit_fn=_split_unit, suggested_display_precision=2,
         value_fn=_split_net,
         attrs_fn=lambda d: {"details": d.split},
     ),
@@ -350,7 +365,7 @@ SENSORS_V2: tuple[YuvomiSensorDescription, ...] = (
     ),
     YuvomiSensorDescription(
         key="shifts_today", translation_key="shifts_today", module="schedule", icon="mdi:briefcase-clock-outline",
-        value_fn=lambda d: ", ".join(_shift_text(d, s) for s in _today_shifts(d))[:255] or "Frei",
+        value_fn=lambda d: ", ".join(_shift_text(d, s) for s in _today_shifts(d))[:255] or ("Frei" if d.german else "Free"),
         attrs_fn=lambda d: {"schichten": _today_shifts(d)},
     ),
     YuvomiSensorDescription(
@@ -485,8 +500,11 @@ class SubscriptionSensor(_DynamicSensor):
 class LoanSensor(_DynamicSensor):
     collection, module_key = "loans", "loans"
     _attr_device_class = SensorDeviceClass.MONETARY
-    _attr_native_unit_of_measurement = "EUR"
     _attr_icon = "mdi:bank-outline"
+
+    @property
+    def native_unit_of_measurement(self) -> str:
+        return (self._obj() or {}).get("currency") or household_currency(self.coordinator.data)
 
     @property
     def name(self) -> str:
@@ -519,7 +537,7 @@ class AccountSensor(_DynamicSensor):
 
     @property
     def native_unit_of_measurement(self) -> str:
-        return (self._obj() or {}).get("currency") or "EUR"
+        return (self._obj() or {}).get("currency") or household_currency(self.coordinator.data)
 
     @property
     def native_value(self) -> float | None:
@@ -537,7 +555,7 @@ class MoneySensor(_DynamicSensor):
 
     @property
     def native_unit_of_measurement(self) -> str:
-        return (self._obj() or {}).get("currency") or "EUR"
+        return (self._obj() or {}).get("currency") or household_currency(self.coordinator.data)
 
     @property
     def native_value(self) -> float | None:
@@ -552,7 +570,7 @@ class MedicationSensor(_DynamicSensor):
 
     @property
     def name(self) -> str:
-        return f"{txt(self.hass, 'Vorrat', 'Pantry')} {(self._obj() or {}).get('name') or self._obj_id}"
+        return f"{txt(self.hass, 'Vorrat', 'Stock')} {(self._obj() or {}).get('name') or self._obj_id}"
 
     @property
     def native_value(self) -> float | None:

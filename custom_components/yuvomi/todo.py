@@ -215,7 +215,7 @@ class YuvomiTasksTodo(YuvomiEntity, TodoListEntity):
                 "erstellt_von": self.coordinator.creator_name(t),
                 "faellig": t.get("due_date"),
                 "uhrzeit": t.get("due_time"),
-                "wiederkehrend": rrule_text(t.get("recurrence_rule")) if t.get("is_recurring") else None,
+                "wiederkehrend": rrule_text(t.get("recurrence_rule"), self.coordinator.data.german) if t.get("is_recurring") else None,
                 "serie": t.get("recurrence_series_id") or (t.get("id") if t.get("is_recurring") else None),
             }
         dash = self.coordinator.data.dashboard
@@ -575,10 +575,15 @@ class YuvomiPantryTodo(YuvomiEntity, TodoListEntity):
                     summary=f"{i.get('name') or ''} ({qty})" if qty else (i.get("name") or ""),
                     status=TodoItemStatus.COMPLETED if empty else TodoItemStatus.NEEDS_ACTION,
                     due=self._due(i),
-                    description=i.get("location_name") or i.get("notes") or None,
+                    description=self._describe(i),
                 )
             )
         return out
+
+    @staticmethod
+    def _describe(i: dict[str, Any]) -> str | None:
+        """'Kühlschrank · my note' (location first, both optional)."""
+        return " · ".join(str(x) for x in (i.get("location_name"), i.get("notes")) if x) or None
 
     def _parse(self, summary: str) -> tuple[str, Any, str | None]:
         name, qty = YuvomiShoppingTodo._split(summary)
@@ -618,6 +623,13 @@ class YuvomiPantryTodo(YuvomiEntity, TodoListEntity):
             if unit:
                 body["unit"] = unit
         body["expires_on"] = item.due.isoformat() if isinstance(item.due, date) else None
+        current = next((i for i in self.coordinator.data.pantry if str(i.get("id")) == item.uid), None)
+        if current is not None and (item.description or None) != self._describe(current):
+            # the note is what follows the location
+            note, place = (item.description or "").strip(), str(current.get("location_name") or "")
+            if place and (note == place or note.startswith(f"{place} ·")):
+                note = note[len(place):].strip(" ·")
+            body["notes"] = note or None
         try:
             await self.coordinator.client.patch(f"/api/v1/pantry/{item.uid}", body)
         except YuvomiError as err:

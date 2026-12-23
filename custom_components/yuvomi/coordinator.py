@@ -35,6 +35,7 @@ from .const import (
     EVENT_CHANGED,
     MODULES,
 )
+from .util import is_de
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -106,6 +107,10 @@ class YuvomiData:
     availability: dict[int, dict[str, Any]] = field(default_factory=dict)
     modules_ok: dict[str, bool] = field(default_factory=dict)
     version: str | None = None
+    # Household currency (from the budget, loans or pocket money answer); None = not known
+    currency: str | None = None
+    # Home Assistant runs in German (for texts built from the data)
+    german: bool = False
 
 
 # Sammlungen, für die Änderungsereignisse gefeuert werden: Ressource -> Attribut
@@ -209,6 +214,7 @@ class YuvomiCoordinator(DataUpdateCoordinator[YuvomiData]):
             d = copy.copy(prev)
             d.modules_ok = dict(prev.modules_ok)
             d.shopping_items = {}
+        d.german = is_de(self.hass)
         try:
             await self._fetch(d, prev, today, full)
         except YuvomiAuthError as err:
@@ -297,13 +303,17 @@ class YuvomiCoordinator(DataUpdateCoordinator[YuvomiData]):
             s = unwrap(await self._opt("budget", d, "/api/v1/budget/summary", {"month": today.strftime("%Y-%m")}))
             d.budget_summary = s if isinstance(s, dict) else {}
             d.accounts = as_list(await self._opt("budget", d, "/api/v1/budget/accounts"), "accounts")
-            d.subscriptions = as_list(await self._opt("budget", d, "/api/v1/budget/subscriptions"), "subscriptions")
+            raw = unwrap(await self._opt("budget", d, "/api/v1/budget/subscriptions"))
+            d.subscriptions = as_list(raw, "subscriptions")
+            if isinstance(raw, dict):
+                d.currency = (raw.get("summary") or {}).get("base_currency") or d.currency
 
         async def loans() -> None:
             raw = unwrap(await self._opt("loans", d, "/api/v1/budget/loans"))
             d.loans = as_list(raw, "loans")
             if isinstance(raw, dict):
                 d.loans_summary = raw.get("summary") or {}
+                d.currency = d.currency or d.loans_summary.get("currency")
 
         async def split() -> None:
             s = unwrap(await self._opt("split", d, "/api/v1/split-expenses/dashboard"))
@@ -314,6 +324,8 @@ class YuvomiCoordinator(DataUpdateCoordinator[YuvomiData]):
             d.rewards = r if isinstance(r, dict) else {}
             m = unwrap(await self._opt("rewards", d, "/api/v1/rewards/money"))
             d.money = as_list(m, "accounts")
+            if isinstance(m, dict):
+                d.currency = d.currency or m.get("currency")
             if d.modules_ok.get("rewards"):
                 try:
                     d.ledger = as_list(
