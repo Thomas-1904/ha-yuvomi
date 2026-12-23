@@ -4,6 +4,8 @@ All notable changes to this integration. Versions follow `MAJOR.MINOR.PATCH`.
 
 ## Unreleased
 
+## 0.10.0 – 2026-12-23
+
 Tested against a running Yuvomi 2.101.1 with demo data in every module: all sensors, to-do lists, calendars, buttons and actions. No path the integration uses changed, but this turned up several older mistakes.
 
 ### Fixed
