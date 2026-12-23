@@ -13,8 +13,8 @@ from homeassistant.util import dt as dt_util
 
 from custom_components.yuvomi.const import DOMAIN
 from custom_components.yuvomi.coordinator import YuvomiData
+from custom_components.yuvomi.sensor import SENSORS_V2  # first: sensor and sensor_v2 import each other
 from custom_components.yuvomi.sensor_v2 import (
-    SENSORS_V2,
     _shift_text,
     _split_net,
     _subs_monthly,
