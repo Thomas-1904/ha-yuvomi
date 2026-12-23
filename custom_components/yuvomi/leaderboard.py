@@ -18,7 +18,17 @@ from typing import Any
 
 from homeassistant.util import dt as dt_util
 
-EARN_TYPES = {"earn", "bonus", "adjustment", "correction", "task"}
+# Yuvomi's ledger types: earn, bonus, adjust, redeem, reversal
+EARN_TYPES = {"earn", "bonus", "adjust"}
+
+
+def _earned(e: dict[str, Any]) -> int:
+    """Points a ledger row adds to what was earned (`delta`); redemptions are spending, not a loss."""
+    delta = _int(e.get("delta"))
+    kind = str(e.get("type") or "").lower()
+    # A negative reversal takes back the points of a reopened task; a positive one is only
+    # the refund of a rejected redemption.
+    return delta if kind in EARN_TYPES or (kind == "reversal" and delta < 0) else 0
 
 
 def _ts(value: Any) -> datetime | None:
@@ -70,13 +80,12 @@ def ranking(
             pts[who] = pts.get(who, 0) + _int(c.get("points"))
 
     for e in ledger:
-        t = _ts(e.get("created_at") or e.get("booked_at") or e.get("at"))
+        t = _ts(e.get("created_at"))
         who = e.get("user_id")
-        kind = str(e.get("type") or "earn").lower()
-        if t is None or t < start or who is None or kind not in EARN_TYPES:
+        if t is None or t < start or who is None:
             continue
         who = _int(who)
-        pts[who] = pts.get(who, 0) + _int(e.get("points"))
+        pts[who] = pts.get(who, 0) + _earned(e)
 
     rows = [
         {"id": mid, "name": str(members.get(mid, mid)).split(" ")[0], "punkte": pts.get(mid, 0), "aufgaben": tasks.get(mid, 0)}

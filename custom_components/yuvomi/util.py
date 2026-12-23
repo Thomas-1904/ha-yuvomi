@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+from calendar import monthrange
+from datetime import date
 from typing import Any
+
+from homeassistant.util import dt as dt_util
 
 _DAYS = {"MO": "Mo", "TU": "Di", "WE": "Mi", "TH": "Do", "FR": "Fr", "SA": "Sa", "SU": "So"}
 
@@ -103,3 +107,14 @@ def pantry_low(items: list[dict]) -> list[dict]:
         if q is not None and (q <= 0 or (mn is not None and q <= mn)):
             out.append(i)
     return out
+
+
+def warranty_end(item: dict) -> date | None:
+    """End of an inventory item's warranty: Yuvomi stores the purchase date and the months."""
+    months = _num(item.get("warranty_months"))
+    bought = dt_util.parse_date(str(item.get("purchase_date") or "")[:10])
+    if not months or bought is None:
+        return None
+    y, m = divmod(bought.month - 1 + int(months), 12)
+    y, m = bought.year + y, m + 1
+    return date(y, m, min(bought.day, monthrange(y, m)[1]))

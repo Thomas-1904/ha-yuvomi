@@ -4,6 +4,27 @@ All notable changes to this integration. Versions follow `MAJOR.MINOR.PATCH`.
 
 ## Unreleased
 
+Checked against Yuvomi 2.101.1. No path the integration uses changed; comparing every field name with Yuvomi's server code turned up several older mistakes in the experimental modules.
+
+### Fixed
+- **Leaderboard and weekly points stayed at 0 with the rewards module on**: the points were read from the wrong field of Yuvomi's points history. Corrections now count, and points of a reopened task are taken back; redeeming a reward still does not lower what was earned.
+- **`yuvomi.add_vital`** stored the measurement without its value, because Yuvomi names the fields differently. Entries created with it before are empty and need to be entered again. The type is now a selection of what Yuvomi knows – since 2.101 it refuses anything else (`pulse` is part of a blood pressure entry).
+- **Blood pressure sensor** showed `None/None`; the **weight sensor** now converts lb, g and stone to kg.
+- **`yuvomi.pin_note`** always toggled: pinning a pinned note unpinned it. It now only acts when the note is not yet as wanted.
+- **Shared expenses** sensor had no value; it now shows what others owe you minus what you owe.
+- **Shifts**: free days no longer count as a shift (sensor and calendar), and the sensor names the person.
+- **Subscriptions per month**: disabled subscriptions no longer count; amounts use Yuvomi's own conversion to the household currency.
+- **Loans, medications, inventory**: loan title and instalment, dosage and stock unit, location and end of warranty were empty.
+
+### Added
+- **Pantry units** tube, roll, box and portion ("2 Rollen") with Yuvomi 2.101+.
+
+### Changed
+- `yuvomi.reward_bonus` needs an administrator token **without scopes** since Yuvomi 2.101 (a rule of Yuvomi).
+
+### Maintenance
+- The weekly compatibility check now also reports fields Yuvomi does not know – it ignores those silently.
+
 ## 0.9.0 – 2026-12-22
 
 ### Added

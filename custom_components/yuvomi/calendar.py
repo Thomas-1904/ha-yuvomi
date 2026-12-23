@@ -22,7 +22,7 @@ from .api import YuvomiError, as_list, unwrap
 from .const import DOMAIN
 from .coordinator import YuvomiCoordinator, parse_date
 from .entity import YuvomiEntity, module_available
-from .util import is_de, txt
+from .util import is_de, txt, warranty_end
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -487,8 +487,8 @@ class YuvomiShiftCalendar(YuvomiEntity, CalendarEntity):
         super().__init__(coordinator, "calendar", "schedule")
 
     def _to_event(self, s: dict[str, Any]) -> CalendarEvent | None:
-        d = parse_date(s.get("date_key") or s.get("date"))
-        if d is None:
+        d = parse_date(s.get("date_key"))
+        if d is None or s.get("is_free"):  # Yuvomi also lists the free days of a shift pattern
             return None
         st = s.get("shift_type") if isinstance(s.get("shift_type"), dict) else s
         name = st.get("name") or s.get("shift_type_name") or txt(self.hass, "Schicht", "Shift")
@@ -545,7 +545,7 @@ class YuvomiDeadlineCalendar(YuvomiEntity, CalendarEntity):
 
         for item in d.inventory:
             name = item.get("name") or txt(h, "Gerät", "Item")
-            add(item.get("warranty_until") or item.get("warranty_end"), f"{txt(h, 'Garantieende', 'Warranty ends')}: {name}", f"inv-w-{item.get('id')}")
+            add(warranty_end(item), f"{txt(h, 'Garantieende', 'Warranty ends')}: {name}", f"inv-w-{item.get('id')}")
             for td in item.get("tracked_dates") or []:
                 if isinstance(td, dict):
                     add(td.get("date"), f"{td.get('label') or txt(h, 'Termin', 'Date')}: {name}", f"inv-d-{td.get('id')}")

@@ -784,7 +784,9 @@ add_vital:
     type:
       required: true
       selector:
-        text: {}
+        select:
+          translation_key: vital_type
+          options: ["weight","bp","glucose","temp","spo2","sleep","mood","height","head_circumference"]
     value:
       selector:
         number:

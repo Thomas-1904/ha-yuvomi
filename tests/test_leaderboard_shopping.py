@@ -42,9 +42,13 @@ def test_ranking_prefers_ledger_points_and_ties():
     now = datetime(2026, 11, 7, 12, 0, tzinfo=dt_util.get_time_zone("Europe/Berlin"))
     comps = [{"person_user_id": 1, "points": 99, "completed_at": "2026-11-06T10:00:00Z"}]
     ledger = [
-        {"user_id": 1, "points": 4, "type": "earn", "created_at": "2026-11-06T10:00:00Z"},
-        {"user_id": 2, "points": 4, "type": "bonus", "created_at": "2026-11-05T10:00:00Z"},
-        {"user_id": 2, "points": -20, "type": "redemption", "created_at": "2026-11-05T11:00:00Z"},
+        {"user_id": 1, "delta": 6, "type": "earn", "created_at": "2026-11-06T10:00:00Z"},
+        {"user_id": 1, "delta": 5, "type": "earn", "created_at": "2026-11-06T11:00:00Z"},
+        {"user_id": 1, "delta": -5, "type": "reversal", "created_at": "2026-11-06T12:00:00Z"},  # task reopened
+        {"user_id": 1, "delta": -2, "type": "adjust", "created_at": "2026-11-06T12:00:00Z"},
+        {"user_id": 2, "delta": 4, "type": "bonus", "created_at": "2026-11-05T10:00:00Z"},
+        {"user_id": 2, "delta": -20, "type": "redeem", "created_at": "2026-11-05T11:00:00Z"},
+        {"user_id": 2, "delta": 20, "type": "reversal", "created_at": "2026-11-05T12:00:00Z"},  # request rejected
     ]
     week = ranking(MEMBERS, comps, ledger, "week", now)
     assert [(r["name"], r["punkte"], r["platz"]) for r in week][:2] == [("Alex", 4, 1), ("Sam", 4, 2)]

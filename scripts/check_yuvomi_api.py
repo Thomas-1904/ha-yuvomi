@@ -64,11 +64,14 @@ CASES: list[tuple[str, str, dict]] = [
     ("post", "/api/v1/inventory/items/{id}/dates/{dateId}/complete", {"performed_on": DAY, "odometer": 1234}),
     ("post", "/api/v1/rewards/bonus", {"user_id": 2, "delta": -5, "reason": None}),
     ("post", "/api/v1/rewards/redemptions", {"catalog_id": 1, "user_id": 2}),
-    ("patch", "/api/v1/notes/{id}/pin", {"pinned": True}),
+    ("patch", "/api/v1/notes/{id}/pin", {}),
     ("patch", "/api/v1/notes/{id}/check", {"line": 1, "checked": True}),
     ("post", "/api/v1/budget", {"title": "x", "amount": -5.5, "date": DAY, "category": "financial_other"}),
     ("post", "/api/v1/budget/loans/{id}/payments", {"paid_date": DAY, "amount": 12.5}),
-    ("post", "/api/v1/health/vitals", {"type": "weight", "value": 80.0, "measured_at": TIME}),
+    ("post", "/api/v1/health/vitals", {"type": "weight", "value_num": 80.0, "unit": "kg", "measured_at": TIME, "note": "x", "visibility": "private"}),
+    ("post", "/api/v1/health/vitals", {"type": "bp", "value_num": 120, "value_num2": 80, "value_num3": 60, "measured_at": TIME}),
+    ("post", "/api/v1/health/nutrition/entries", {"title": "x", "consumed_at": TIME, "meal_type": "lunch", "energy_kcal": 500.0, "protein_g": 20.0, "carbs_g": 1.0, "fat_g": 1.0, "sugar_g": 1.0, "fiber_g": 1.0, "salt_g": 1.0, "note": "x"}),
+    ("post", "/api/v1/pantry", {"name": "Küchenrolle", "quantity": 2, "unit": "roll"}),
     ("post", "/api/v1/health/medications/{id}/logs", {"status": "taken", "taken_at": TIME, "stock_deduct": 1.0}),
     ("put", "/api/v1/availability", {"state": "busy", "note": None, "expires_at": "2026-01-05T08:00:00Z"}),
     ("post", "/api/v1/notifications/channels", {"provider": "webhook", "name": "Home Assistant", "enabled": True, "config": {"baseUrl": "https://ha.example/api/webhook/x"}}),
@@ -137,6 +140,17 @@ def main() -> int:
         for err in validator.iter_errors(body):
             where = "/".join(map(str, err.path)) or "(body)"
             problems.append(f"`{method.upper()} {path}` – {where}: {err.message}")
+        # Yuvomi ignores unknown fields without a word, so a wrong name would lose the value.
+        # (PUT bodies echo the stored object and carry read-only fields on purpose.)
+        while "$ref" in rb:
+            target = spec
+            for part in rb["$ref"].split("/")[1:]:
+                target = target[part]
+            rb = target
+        known = rb.get("properties")
+        if known and method != "put":
+            for key in sorted(set(body) - set(known)):
+                problems.append(f"`{method.upper()} {path}` – unknown field `{key}` (Yuvomi would ignore it)")
 
     if problems:
         print("\n".join(f"- {p}" for p in problems))

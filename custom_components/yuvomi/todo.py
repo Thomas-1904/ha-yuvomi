@@ -25,7 +25,7 @@ from .const import DOMAIN
 from .coordinator import YuvomiCoordinator, parse_date
 from .entity import YuvomiEntity, module_available, unique_prefix
 from .shopping_cat import category_for
-from .util import echo_body, rrule_text, txt
+from .util import _ver, echo_body, rrule_text, txt
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -512,12 +512,23 @@ PANTRY_UNITS = {
     "jar": ("jar", "jars", "glas", "gläser", "glaeser"),
     "bag": ("bag", "bags", "beutel", "tüte", "tuete", "tüten", "sack"),
 }
+# Yuvomi 2.101+; older versions refuse them
+PANTRY_UNITS_2101 = {
+    "tube": ("tube", "tubes", "tuben"),
+    "roll": ("roll", "rolls", "rolle", "rollen"),
+    "box": ("box", "boxes", "schachtel", "schachteln", "karton", "kartons"),
+    "portion": ("portion", "portions", "portionen"),
+}
 _UNIT_ALIAS = {a: unit for unit, aliases in PANTRY_UNITS.items() for a in aliases}
+_UNIT_ALIAS_2101 = {a: unit for unit, aliases in PANTRY_UNITS_2101.items() for a in aliases}
 
 
-def pantry_unit(text: str | None) -> str | None:
+def pantry_unit(text: str | None, version: str | None = None) -> str | None:
     """'Stück' -> 'pcs', 'Flaschen' -> 'bottle'; unknown units -> None (Yuvomi keeps its default)."""
-    return _UNIT_ALIAS.get(str(text or "").strip().lower())
+    key = str(text or "").strip().lower()
+    if _ver(version) >= (2, 101) and key in _UNIT_ALIAS_2101:
+        return _UNIT_ALIAS_2101[key]
+    return _UNIT_ALIAS.get(key)
 
 
 class YuvomiPantryTodo(YuvomiEntity, TodoListEntity):
@@ -569,8 +580,7 @@ class YuvomiPantryTodo(YuvomiEntity, TodoListEntity):
             )
         return out
 
-    @staticmethod
-    def _parse(summary: str) -> tuple[str, Any, str | None]:
+    def _parse(self, summary: str) -> tuple[str, Any, str | None]:
         name, qty = YuvomiShoppingTodo._split(summary)
         if not qty:
             return name, None, None
@@ -581,7 +591,7 @@ class YuvomiPantryTodo(YuvomiEntity, TodoListEntity):
                 amount = int(amount)
         except ValueError:
             return name, None, None
-        return name, amount, pantry_unit(parts[1]) if len(parts) > 1 else None
+        return name, amount, pantry_unit(parts[1], self.coordinator.data.version) if len(parts) > 1 else None
 
     async def async_create_todo_item(self, item: TodoItem) -> None:
         name, qty, unit = self._parse(item.summary or "")

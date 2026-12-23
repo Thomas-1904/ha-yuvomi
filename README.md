@@ -61,7 +61,7 @@ Create the token in Yuvomi under *Settings → API tokens*. Give it only the sco
 | Cleaning plan & housekeeper | `housekeeping:write` | |
 | Waste collection | `waste:read` | |
 | Budget, accounts, subscriptions, loans, shared expenses | `budget:write` | |
-| Rewards & pocket money | `rewards:write` | |
+| Rewards & pocket money | `rewards:write` | `reward_bonus` needs an administrator token without scopes since Yuvomi 2.101; everything else works with the scope |
 | Notes / Contacts / Documents / Shift schedule / Health | `notes` / `contacts` / `documents` / `schedule` / `health` | `:read` or `:write` |
 | Instant updates – optional automatic channel setup | unscoped token of an **administrator** | not recommended: such a token has full access to all family data and stays stored in Home Assistant. Recommended instead: keep the scoped token and create the channel once by hand (see below) |
 

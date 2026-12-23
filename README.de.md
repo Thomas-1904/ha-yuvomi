@@ -61,7 +61,7 @@ Token in Yuvomi unter *Einstellungen → API-Tokens* anlegen. Nur die Scopes fü
 | Putzplan & Haushaltshilfe | `housekeeping:write` | |
 | Müllabfuhr | `waste:read` | |
 | Budget, Konten, Abos, Kredite, geteilte Ausgaben | `budget:write` | |
-| Belohnungen & Taschengeld | `rewards:write` | |
+| Belohnungen & Taschengeld | `rewards:write` | `reward_bonus` braucht seit Yuvomi 2.101 ein Administrator-Token ohne Scopes; alles andere geht mit dem Scope |
 | Notizen / Kontakte / Dokumente / Schichtplan / Gesundheit | `notes` / `contacts` / `documents` / `schedule` / `health` | `:read` oder `:write` |
 | Sofort-Aktualisierung – optional automatische Kanaleinrichtung | Token eines **Administrators ohne Scopes** | nicht empfohlen: Ein solches Token hat vollen Zugriff auf alle Familiendaten und liegt dauerhaft in Home Assistant. Empfohlen: beim eingeschränkten Token bleiben und den Kanal einmal von Hand anlegen (siehe unten) |
 

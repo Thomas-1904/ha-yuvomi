@@ -22,7 +22,7 @@ from . import leaderboard
 from .coordinator import YuvomiCoordinator, YuvomiData, first, parse_date
 from .entity import YuvomiEntity, module_available
 from .sensor import YuvomiSensorDescription
-from .util import pantry_low, rrule_text, txt
+from .util import pantry_low, rrule_text, txt, warranty_end
 
 
 def _f(v: Any) -> float | None:
@@ -56,12 +56,14 @@ def _subs_monthly(d: YuvomiData) -> float | None:
     for s in d.subscriptions:
         if s.get("status") in ("paused", "completed", "cancelled"):
             continue
-        m = _f(first(s, "monthly_cost", "monthly_amount", "normalized_monthly"))
+        if s.get("enabled") in (0, False):
+            continue
+        m = _f(s.get("monthly_base"))  # in the household currency
         if m is None:
             amount = _f(s.get("amount"))
             cycle = (s.get("billing_cycle") or s.get("cycle") or "monthly").lower()
             factor = {"weekly": 52 / 12, "monthly": 1, "quarterly": 1 / 3, "half_yearly": 1 / 6, "yearly": 1 / 12, "annually": 1 / 12}.get(cycle, 1)
-            m = amount * factor if amount is not None else None
+            m = amount * factor / (_f(s.get("cycle_interval")) or 1) if amount is not None else None
         if m is not None:
             total += m
             found = True
@@ -77,23 +79,42 @@ def _latest_vital(d: YuvomiData, vtype: str) -> dict[str, Any] | None:
 def _vital_value(v: dict[str, Any] | None) -> Any:
     if not v:
         return None
-    if v.get("type") == "bp" or v.get("systolic") is not None:
-        return f"{v.get('systolic')}/{v.get('diastolic')}"
-    return _f(first(v, "value", "value_num"))
+    value = _f(v.get("value_num"))
+    if v.get("type") == "bp":
+        dia = _f(v.get("value_num2"))
+        return f"{value:g}/{dia:g}" if value is not None and dia is not None else None
+    if v.get("type") == "weight" and value is not None:  # Yuvomi keeps the unit it was entered in
+        factor = _KG_PER.get(str(v.get("unit") or "kg").strip().lower())
+        return round(value * factor, 2) if factor else None
+    return value
+
+
+_KG_PER = {"kg": 1, "g": 0.001, "lb": 0.45359237, "lbs": 0.45359237, "stone": 6.35029318}
 
 
 def _split_net(d: YuvomiData) -> float | None:
-    net = d.split.get("net") or (d.split.get("balance") if isinstance(d.split.get("balance"), (int, float, str)) else None)
-    if isinstance(net, dict):
-        net = next(iter(net.values()), None)
-    if isinstance(net, list) and net:
-        net = net[0].get("amount") if isinstance(net[0], dict) else None
-    return _f(net)
+    """What the others owe me minus what I owe (Yuvomi lists both per currency, always positive)."""
+    if "total_owed" not in d.split and "total_owing" not in d.split:
+        return None
+    rows = [(r, 1) for r in d.split.get("total_owed") or []] + [(r, -1) for r in d.split.get("total_owing") or []]
+    # The sensor is in EUR; with other currencies only, show those instead of nothing
+    eur = [x for x in rows if (x[0].get("currency") or "EUR") == "EUR"]
+    if rows and not eur and len({r.get("currency") for r, _ in rows}) > 1:
+        return None  # sums over different currencies would be meaningless (see the details attribute)
+    return round(sum(sign * (_f(r.get("amount")) or 0) for r, sign in (eur or rows)), 2)
 
 
 def _today_shifts(d: YuvomiData) -> list[dict[str, Any]]:
     today = dt_util.now().date()
-    return [s for s in d.shifts if parse_date(s.get("date_key") or s.get("date")) == today]
+    return [s for s in d.shifts if parse_date(s.get("date_key")) == today and not s.get("is_free")]
+
+
+def _shift_text(d: YuvomiData, s: dict[str, Any]) -> str:
+    try:
+        who = str(d.members.get(int(s["user_id"])) or "").split(" ")[0]
+    except (KeyError, TypeError, ValueError):
+        who = ""
+    return f"{who} {(s.get('shift_type') or {}).get('name') or ''}".strip()
 
 
 # --- Aufgaben-Statistik aus Yuvomis Erledigungs-Historie --------------------
@@ -329,10 +350,7 @@ SENSORS_V2: tuple[YuvomiSensorDescription, ...] = (
     ),
     YuvomiSensorDescription(
         key="shifts_today", translation_key="shifts_today", module="schedule", icon="mdi:briefcase-clock-outline",
-        value_fn=lambda d: ", ".join(
-            f"{s.get('user_name') or ''} {first(s.get('shift_type') or {}, 'name') or s.get('shift_type_name') or ''}".strip()
-            for s in _today_shifts(d)
-        )[:255] or "Frei",
+        value_fn=lambda d: ", ".join(_shift_text(d, s) for s in _today_shifts(d))[:255] or "Frei",
         attrs_fn=lambda d: {"schichten": _today_shifts(d)},
     ),
     YuvomiSensorDescription(
@@ -431,9 +449,9 @@ class InventorySensor(_DynamicSensor):
             "termin": label,
             "date_id": date_id,
             "in_tagen": _days(day),
-            "garantie_bis": first(o, "warranty_until", "warranty_end"),
+            "garantie_bis": (w := warranty_end(o)) and w.isoformat(),
             "kategorie": o.get("category"),
-            "ort": o.get("location_name"),
+            "ort": o.get("location_path"),
             "kilometerstand": o.get("odometer"),
         }
 
@@ -472,7 +490,7 @@ class LoanSensor(_DynamicSensor):
 
     @property
     def name(self) -> str:
-        return f"{txt(self.hass, 'Kredit', 'Loan')} {(self._obj() or {}).get('name') or self._obj_id}"
+        return f"{txt(self.hass, 'Kredit', 'Loan')} {(self._obj() or {}).get('title') or self._obj_id}"
 
     @property
     def native_value(self) -> float | None:
@@ -486,7 +504,7 @@ class LoanSensor(_DynamicSensor):
             "richtung": o.get("direction"),
             "naechste_rate": o.get("next_due_date"),
             "ende": o.get("projected_end_month"),
-            "rate": first(o, "installment", "monthly_payment"),
+            "rate": o.get("installment_amount"),
         }
 
 
@@ -543,7 +561,7 @@ class MedicationSensor(_DynamicSensor):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         o = self._obj() or {}
-        return {"medication_id": self._obj_id, "dosis": o.get("dose"), "einheit": o.get("unit")}
+        return {"medication_id": self._obj_id, "dosis": o.get("dosage_text"), "einheit": o.get("stock_unit")}
 
 
 class PointsSensor(YuvomiEntity, SensorEntity):

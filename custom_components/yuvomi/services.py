@@ -43,6 +43,11 @@ def _coordinator(hass: HomeAssistant, call: ServiceCall) -> YuvomiCoordinator:
     return entries[0].runtime_data
 
 
+# Measurements Yuvomi knows (anything else is refused since 2.101)
+VITAL_TYPES = ("weight", "bp", "glucose", "temp", "spo2", "sleep", "mood", "height", "head_circumference")
+VITAL_ALIAS = {"blood_pressure": "bp", "temperature": "temp"}
+
+
 def _acting(c: YuvomiCoordinator, member_id: int | None) -> Any:
     """Client for `member_id` (a member connected with an own token), else the main token."""
     try:
@@ -383,7 +388,15 @@ def register_services(hass: HomeAssistant) -> None:
 
     async def pin_note(call: ServiceCall) -> None:
         c = _coordinator(hass, call)
-        await _run(c, "PATCH", f"/api/v1/notes/{call.data['note_id']}/pin", {"pinned": call.data.get("pinned", True)}, client=_note_client(c, call.data["note_id"]))
+        # Yuvomi only toggles: read the note first and leave it alone when it already is as wanted
+        client = _note_client(c, call.data["note_id"])
+        try:
+            notes = as_list(await client.get("/api/v1/notes"), "notes")
+        except YuvomiError as err:
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="api_error", translation_placeholders={"error": str(err)}) from err
+        note = next((n for n in notes if n.get("id") == call.data["note_id"]), None)
+        if note is None or bool(note.get("pinned")) != call.data.get("pinned", True):
+            await _run(c, "PATCH", f"/api/v1/notes/{call.data['note_id']}/pin", client=client)
 
     async def check_note_item(call: ServiceCall) -> None:
         c = _coordinator(hass, call)
@@ -434,7 +447,18 @@ def register_services(hass: HomeAssistant) -> None:
 
     async def add_vital(call: ServiceCall) -> ServiceResponse:
         c = _coordinator(hass, call)
-        body = {k: call.data[k] for k in ("type", "value", "unit", "systolic", "diastolic", "pulse", "note", "user_id", "visibility") if k in call.data}
+        body = {k: call.data[k] for k in ("type", "unit", "note", "user_id", "visibility") if k in call.data}
+        body["type"] = VITAL_ALIAS.get(body["type"], body["type"])
+        # Yuvomi: value_num, for blood pressure systolic / diastolic / pulse
+        if body["type"] == "bp":
+            if "systolic" not in call.data or "diastolic" not in call.data:
+                raise ServiceValidationError(translation_domain=DOMAIN, translation_key="vital_bp_values")
+            values = {"value_num": "systolic", "value_num2": "diastolic", "value_num3": "pulse"}
+        else:
+            if "value" not in call.data:
+                raise ServiceValidationError(translation_domain=DOMAIN, translation_key="vital_value")
+            values = {"value_num": "value"}
+        body |= {k: call.data[src] for k, src in values.items() if src in call.data}
         body["measured_at"] = dt_util.as_local(call.data.get("measured_at") or dt_util.now()).strftime("%Y-%m-%dT%H:%M")
         return _resp(call, await _run(c, "POST", "/api/v1/health/vitals", body))
 
@@ -460,7 +484,8 @@ def register_services(hass: HomeAssistant) -> None:
         await _run(c, "POST", "/api/v1/health/nutrition/entries", body)
 
     reg("add_vital", add_vital, {
-        vol.Required("type"): cv.string, vol.Optional("value"): vol.Coerce(float), vol.Optional("unit"): cv.string,
+        vol.Required("type"): vol.All(cv.string, vol.Lower, vol.In([*VITAL_TYPES, *VITAL_ALIAS])),
+        vol.Optional("value"): vol.Coerce(float), vol.Optional("unit"): cv.string,
         vol.Optional("systolic"): vol.Coerce(int), vol.Optional("diastolic"): vol.Coerce(int), vol.Optional("pulse"): vol.Coerce(int),
         vol.Optional("note"): cv.string, vol.Optional("user_id"): vol.Coerce(int),
         vol.Optional("visibility"): vol.In(["private", "family"]), vol.Optional("measured_at"): cv.datetime,

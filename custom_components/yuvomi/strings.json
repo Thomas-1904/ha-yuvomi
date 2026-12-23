@@ -150,6 +150,19 @@
       "options": {
         "add": "+ Add a member"
       }
+    },
+    "vital_type": {
+      "options": {
+        "weight": "Weight",
+        "bp": "Blood pressure",
+        "glucose": "Blood glucose",
+        "temp": "Temperature",
+        "spo2": "Oxygen saturation",
+        "sleep": "Sleep",
+        "mood": "Mood",
+        "height": "Height",
+        "head_circumference": "Head circumference"
+      }
     }
   },
   "entity": {
@@ -876,7 +889,7 @@
     },
     "reward_bonus": {
       "name": "Bonus points",
-      "description": "Awards points.",
+      "description": "Awards points. Since Yuvomi 2.101 this needs an administrator token without scopes.",
       "fields": {
         "user_id": {
           "name": "User ID",
@@ -977,28 +990,28 @@
       "description": "Records weight, blood pressure etc.",
       "fields": {
         "type": {
-          "name": "Type (weight, bp, pulse …)",
+          "name": "Measurement",
           "description": ""
         },
         "value": {
           "name": "Value",
-          "description": ""
+          "description": "For everything except blood pressure"
         },
         "unit": {
           "name": "Unit",
-          "description": ""
+          "description": "e.g. kg, lb, °C, °F, mg/dL, mmol/L, %. Without a unit Yuvomi assumes kg, °C and mg/dL."
         },
         "systolic": {
           "name": "Systolic",
-          "description": ""
+          "description": "For blood pressure"
         },
         "diastolic": {
           "name": "Diastolic",
-          "description": ""
+          "description": "For blood pressure"
         },
         "pulse": {
           "name": "Pulse",
-          "description": ""
+          "description": "For blood pressure"
         },
         "note": {
           "name": "Note",
@@ -1253,6 +1266,12 @@
     },
     "member_not_connected": {
       "message": "{member} is not connected with an own token – add one under Options → Additional members."
+    },
+    "vital_bp_values": {
+      "message": "Blood pressure needs systolic and diastolic."
+    },
+    "vital_value": {
+      "message": "Please give a value for this measurement."
     }
   }
 }

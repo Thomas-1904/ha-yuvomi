@@ -150,6 +150,19 @@
       "options": {
         "add": "+ Mitglied hinzufügen"
       }
+    },
+    "vital_type": {
+      "options": {
+        "weight": "Gewicht",
+        "bp": "Blutdruck",
+        "glucose": "Blutzucker",
+        "temp": "Temperatur",
+        "spo2": "Sauerstoffsättigung",
+        "sleep": "Schlaf",
+        "mood": "Stimmung",
+        "height": "Größe",
+        "head_circumference": "Kopfumfang"
+      }
     }
   },
   "entity": {
@@ -876,7 +889,7 @@
     },
     "reward_bonus": {
       "name": "Bonuspunkte",
-      "description": "Vergibt Punkte.",
+      "description": "Vergibt Punkte. Seit Yuvomi 2.101 ist dafür ein Administrator-Token ohne Scopes nötig.",
       "fields": {
         "user_id": {
           "name": "Benutzer-ID",
@@ -977,28 +990,28 @@
       "description": "Schreibt Gewicht, Blutdruck usw.",
       "fields": {
         "type": {
-          "name": "Art (weight, bp, pulse …)",
+          "name": "Messwert",
           "description": ""
         },
         "value": {
           "name": "Wert",
-          "description": ""
+          "description": "Für alles außer Blutdruck"
         },
         "unit": {
           "name": "Einheit",
-          "description": ""
+          "description": "z. B. kg, lb, °C, °F, mg/dL, mmol/L, %. Ohne Einheit nimmt Yuvomi kg, °C und mg/dL an."
         },
         "systolic": {
           "name": "Systolisch",
-          "description": ""
+          "description": "Für Blutdruck"
         },
         "diastolic": {
           "name": "Diastolisch",
-          "description": ""
+          "description": "Für Blutdruck"
         },
         "pulse": {
           "name": "Puls",
-          "description": ""
+          "description": "Für Blutdruck"
         },
         "note": {
           "name": "Notiz",
@@ -1253,6 +1266,12 @@
     },
     "member_not_connected": {
       "message": "{member} ist nicht mit einem eigenen Schlüssel verbunden – unter Optionen → Weitere Mitglieder hinzufügen."
+    },
+    "vital_bp_values": {
+      "message": "Blutdruck braucht systolisch und diastolisch."
+    },
+    "vital_value": {
+      "message": "Bitte einen Wert für diese Messung angeben."
     }
   }
 }
