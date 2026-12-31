@@ -4,6 +4,8 @@ All notable changes to this integration. Versions follow `MAJOR.MINOR.PATCH`.
 
 ## Unreleased
 
+## 0.11.0 – 2026-12-31
+
 Tested against a running Yuvomi 2.104.0 (and 2.101.1). Nothing the integration uses was removed; what is new appears only with a Yuvomi version that offers it.
 
 ### Added
