@@ -175,6 +175,9 @@
       },
       "housekeeping": {
         "name": "Putzplan"
+      },
+      "routines": {
+        "name": "Routinen"
       }
     },
     "calendar": {
@@ -582,6 +585,10 @@
         "member_id": {
           "name": "Mitglied",
           "description": "Aufgabe als dieses Mitglied anlegen (Mitglieds-ID; braucht dessen Schlüssel unter Optionen → Weitere Mitglieder). Es wird Ersteller, eine private Aufgabe gehört also ihm."
+        },
+        "routine": {
+          "name": "Routine",
+          "description": "Wiederkehrende Aufgabe, die nie überfällig wird; braucht eine Wiederholung (ab Yuvomi 2.104)."
         }
       }
     },
@@ -686,6 +693,14 @@
         "config_entry_id": {
           "name": "Instanz",
           "description": "Nur bei mehreren Instanzen"
+        },
+        "start_time": {
+          "name": "Startzeit",
+          "description": "Eigene Uhrzeit der Mahlzeit (ab Yuvomi 2.104)"
+        },
+        "duration_minutes": {
+          "name": "Dauer",
+          "description": "Minuten (ab Yuvomi 2.104)"
         }
       }
     },
@@ -1224,6 +1239,76 @@
           "description": "Nur bei mehreren Instanzen"
         }
       }
+    },
+    "add_task_from_template": {
+      "name": "Aufgabe aus Vorlage anlegen",
+      "description": "Legt eine Aufgabe samt Teilschritten aus einer in Yuvomi gespeicherten Vorlage an (ab 2.104).",
+      "fields": {
+        "template": {
+          "name": "Vorlage",
+          "description": "Name oder ID der Vorlage"
+        },
+        "visibility": {
+          "name": "Sichtbarkeit",
+          "description": "Gilt nicht für private Vorlagen"
+        },
+        "member_id": {
+          "name": "Mitglied",
+          "description": "Aufgabe als dieses Mitglied anlegen (braucht dessen Token)"
+        },
+        "config_entry_id": {
+          "name": "Instanz",
+          "description": "Nur bei mehreren Instanzen"
+        }
+      }
+    },
+    "set_reward_goal": {
+      "name": "Sparziel setzen",
+      "description": "Legt fest, auf welche Belohnung ein Mitglied spart (ab Yuvomi 2.102). Ohne Belohnung wird das Ziel gelöscht.",
+      "fields": {
+        "user_id": {
+          "name": "Benutzer-ID",
+          "description": ""
+        },
+        "catalog_id": {
+          "name": "Belohnungs-ID",
+          "description": "Leer = kein Ziel"
+        },
+        "config_entry_id": {
+          "name": "Instanz",
+          "description": "Nur bei mehreren Instanzen"
+        }
+      }
+    },
+    "log_recipe_eaten": {
+      "name": "Rezept als gegessen eintragen",
+      "description": "Schreibt die Nährwerte eines Rezepts ins Ernährungsprotokoll (ab Yuvomi 2.104). Das Rezept braucht Nährwerte je Portion und eine Portionszahl.",
+      "fields": {
+        "recipe_id": {
+          "name": "Rezept-ID",
+          "description": "Siehe Attribut des Rezepte-Sensors"
+        },
+        "portions": {
+          "name": "Portionen",
+          "description": "Wie viele gegessen wurden"
+        },
+        "meal_type": {
+          "name": "Mahlzeit",
+          "description": ""
+        },
+        "consumed_at": {
+          "name": "Wann",
+          "description": "Leer = jetzt"
+        },
+        "user_id": {
+          "name": "Benutzer-ID",
+          "description": "Für jemanden, den du betreust"
+        },
+        "config_entry_id": {
+          "name": "Instanz",
+          "description": "Nur bei mehreren Instanzen"
+        }
+      }
     }
   },
   "issues": {
@@ -1314,6 +1399,12 @@
     },
     "item_or_name": {
       "message": "Bitte item_id oder name angeben."
+    },
+    "routine_needs_recurrence": {
+      "message": "Eine Routine braucht eine Wiederholung, z. B. FREQ=DAILY."
+    },
+    "template_not_found": {
+      "message": "Vorlage nicht gefunden. Vorhanden: {names}"
     }
   }
 }

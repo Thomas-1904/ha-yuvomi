@@ -22,7 +22,7 @@ from .api import YuvomiError, as_list, unwrap
 from .const import DOMAIN
 from .coordinator import YuvomiCoordinator, parse_date
 from .entity import YuvomiEntity, module_available
-from .util import echo_event, is_de, txt, warranty_end
+from .util import _ver, echo_event, is_de, txt, warranty_end
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -38,6 +38,7 @@ MEAL_NAMES = {
     "dinner": "Abendessen",
     "snack": "Snack",
 }
+DAY_KINDS = {"anniversary": ("Jahrestag", "Anniversary"), "memorial": ("Gedenktag", "Memorial day"), "other": ("Jährlicher Tag", "Yearly day")}
 MEAL_NAMES_EN = {"breakfast": "Breakfast", "lunch": "Lunch", "dinner": "Dinner", "snack": "Snack"}
 
 
@@ -326,6 +327,12 @@ class YuvomiMealsCalendar(YuvomiEntity, CalendarEntity):
             local = dt_util.as_local(start)
             body["date"] = local.date().isoformat()
             body["meal_type"] = meal_type_for(local.time())
+            if _ver(self.coordinator.data.version) >= (2, 104):  # meals can have a time of their own
+                body["start_time"] = local.strftime("%H:%M")
+                end = kwargs.get("dtend")
+                minutes = int((end - start).total_seconds() // 60) if isinstance(end, datetime) else 0
+                if 1 <= minutes <= 1440:
+                    body["duration_minutes"] = minutes
         else:
             body["date"] = start.isoformat()
             body["meal_type"] = "dinner"
@@ -359,9 +366,15 @@ class YuvomiMealsCalendar(YuvomiEntity, CalendarEntity):
             desc.append(f"{txt(self.hass, 'Koch', 'Cook')}: {cook}")
         if m.get("notes"):
             desc.append(m["notes"])
+        start, end = datetime.combine(d, t_start, tz), datetime.combine(d, t_end, tz)
+        if own := dt_util.parse_time(str(m.get("start_time") or "")):  # Yuvomi 2.104+
+            start = datetime.combine(d, own, tz)
+            end = start + timedelta(minutes=int(m.get("duration_minutes") or 30))
+        elif m.get("duration_minutes"):
+            end = start + timedelta(minutes=int(m["duration_minutes"]))
         return CalendarEvent(
-            start=datetime.combine(d, t_start, tz),
-            end=datetime.combine(d, t_end, tz),
+            start=start,
+            end=end,
             summary=m.get("title") or "",
             description=" · ".join(desc),
             uid=str(m.get("id")) if m.get("id") is not None else None,
@@ -459,6 +472,7 @@ class YuvomiBirthdayCalendar(YuvomiEntity, CalendarEntity):
                             start=d,
                             end=d + timedelta(days=1),
                             summary=f"{name} ({age})" if age else name,
+                            description=txt(self.hass, *DAY_KINDS[b["kind"]]) if b.get("kind") in DAY_KINDS else None,
                             uid=f"bday-{b.get('id')}-{year}",
                         )
                     )

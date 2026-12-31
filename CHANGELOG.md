@@ -4,6 +4,27 @@ All notable changes to this integration. Versions follow `MAJOR.MINOR.PATCH`.
 
 ## Unreleased
 
+Tested against a running Yuvomi 2.104.0 (and 2.101.1). Nothing the integration uses was removed; what is new appears only with a Yuvomi version that offers it.
+
+### Added
+- **Routines** (Yuvomi 2.104+) have a to-do list of their own and are no longer mixed into the tasks or counted as overdue; `yuvomi.add_task` creates one with `routine: true`.
+- **Faster updates without a webhook** (Yuvomi 2.104+): changes to tasks, events and points show up after about 15 seconds instead of at the next poll – one tiny request, and data is only loaded when something changed.
+- **What can I cook?** The recipes sensor lists the recipes the pantry allows (`kochbar`) and those that miss something (`es_fehlt_etwas`), from the ingredients linked to a pantry product (Yuvomi 2.104+).
+- **New actions**: `yuvomi.log_recipe_eaten` (recipe into the nutrition log), `yuvomi.add_task_from_template` (both 2.104+) and `yuvomi.set_reward_goal` (2.102+).
+- **Meal times**: `yuvomi.add_meal` takes `start_time` and `duration_minutes`; meals created in the meal calendar keep the chosen time (2.104+).
+- **More attributes**: note of a reminder (`notiz`), kind of a yearly day (`art`: birthday, anniversary, memorial, other), what has been in the pantry longest (`am_laengsten_da`), automatic renewal and booking of subscriptions, period of the budget month, end date of medications.
+
+### Fixed
+- **Budget month from payday** (Yuvomi 2.102+): when the household's month does not start on the 1st, spending and balance showed the wrong month.
+- **Meal calendar** ignored a meal's own start time and duration.
+- **Medications** whose end date has passed no longer count as current.
+- **Subscription paid** (button and action) names the due date, so a double tap does not book twice (2.104+).
+- **Assignees**: the attribute `zugewiesen` named only the first of several people.
+- **Recurrence texts** name the week: "monthly (3. Su)" instead of "monthly (Su)".
+
+### Documentation
+- Some administration in Yuvomi needs a browser sign-in since 2.104; `yuvomi.api_request` gets 403 there.
+
 ## 0.10.0 – 2026-12-23
 
 Tested against a running Yuvomi 2.101.1 with demo data in every module: all sensors, to-do lists, calendars, buttons and actions. No path the integration uses changed, but this turned up several older mistakes.

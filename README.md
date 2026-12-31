@@ -74,10 +74,11 @@ Tested against real data: tasks, shopping lists, pantry, family calendar, meal p
 | Module | Entities |
 |---|---|
 | Tasks | To-do list (create, edit, complete with "done by", due date/time, description, recurrence; members, assignment, priority, points, creator as attributes), one extra to-do list per member ("Tasks Sam": only their tasks; new items are assigned to them), sensors open / overdue / done today / done this week / done 30 days / completion streak / recurring tasks, one sensor per member, *Leaderboard* (leader of the week; week/month ranking with points and tasks as attributes) and *Points this week* per member – from Yuvomi's reward ledger if used, otherwise from the points of completed tasks, overdue binary sensor |
+| Routines (Yuvomi 2.104+) | To-do list "Routines" of their own: repeating tasks that never become overdue. As in Yuvomi they are not listed among the tasks. Create them with `yuvomi.add_task` and `routine: true` |
 | Shopping lists | One to-do list per Yuvomi list (`Milk (2 l)` sets the quantity; items grouped by category in Yuvomi's order; new items get a category automatically – from the household's history in Yuvomi or a list of common articles), open-items sensor |
 | Family calendar | Calendar (read, create, edit, delete incl. series; recurring events are edited in Yuvomi), upcoming-events sensor |
 | Meal plan | Calendar (meal type in the description; new entries create meals – start time picks the meal, description = note), button *Ingredients of the week to shopping list* (next 7 days, to the Bring-synced list if set, else the first list), "meal today" sensor (week as attribute) |
-| Recipes | Sensor with all recipes |
+| Recipes | Sensor with all recipes; which ones the pantry allows as attribute `kochbar` (Yuvomi 2.104+, ingredients must be linked to a pantry product) |
 | Pantry | To-do list (due = best-before, completing = used up), sensors items / low / expiring, expired binary sensor |
 | Inventory & maintenance | Inventory sensor, sensor per item with next service, "done" button, deadlines calendar |
 | Cleaning plan & housekeeper | To-do list *Cleaning plan* (due chores open, checking = done; new item with description `area · 7` sets area and interval in days), due-chores sensor (all chores with area, interval, last done, status as attributes), "done" button per chore, housekeeper-present binary sensor |
@@ -113,7 +114,7 @@ Settings → Devices & services → Yuvomi → *Configure*:
 ## Keeping Home Assistant up to date
 
 - **Polling** of all enabled modules at the configured interval.
-- **Change counters**: every 15 s the integration reads `/api/v1/shopping/versions` (one tiny request) and refreshes immediately when a list changed.
+- **Change counters**: every 15 s the integration reads `/api/v1/shopping/versions` (one tiny request) and refreshes immediately when a list changed. With Yuvomi 2.104+ the same goes for tasks, events and points (`/api/v1/dashboard/versions`) – changes show up after about 15 s even without a webhook.
 - **Notification channel (recommended):** Yuvomi forwards its notifications to a Home Assistant webhook; each one arrives as the event `yuvomi_webhook` and triggers an immediate refresh. With working webhooks you can set the polling interval more generously.
   - *By hand (recommended):* open Settings → Devices & services → Yuvomi → *Configure*. The dialog shows the webhook URL. In Yuvomi, as an administrator, add a notification channel of type *Webhook* with that URL. The integration keeps working with a scoped token. Treat the URL like a password – it is shown only to administrators in this dialog, never in an entity. If it ever leaked, tick *New webhook URL* there and enter the new URL in Yuvomi.
   - *Automatic (convenient alternative):* the option *Instant updates* creates a channel of type *webhook* named "Home Assistant". This requires an administrator token without scopes, which has full access to all family data and stays stored in Home Assistant permanently.
@@ -128,12 +129,12 @@ In the options you can pick any Home Assistant to-do list (e.g. a Bring list fro
 ## Services
 
 - **Generic** for every resource of the API: `yuvomi.create`, `yuvomi.get`, `yuvomi.update` (merges with the current record), `yuvomi.delete`. Sub-objects take a `parent_id` (e.g. the list for `shopping_item`).
-- **Tasks & household:** `add_task`, `complete_task`, `complete_housekeeping`, `housekeeper_check`, `complete_inventory_date`, `dismiss_reminder`.
+- **Tasks & household:** `add_task`, `add_task_from_template`, `complete_task`, `complete_housekeeping`, `housekeeper_check`, `complete_inventory_date`, `dismiss_reminder`.
 - **Availability (Yuvomi 2.98+):** `set_availability` (status, optional note, duration or end time – without both until midnight) and `clear_availability`. Yuvomi only lets you change your own status, so these act on the account of the main token – or, with `member_id`, on a member connected under *Additional members*. `add_task`, `complete_task` and `dismiss_reminder` take `member_id` too – `add_task` then creates the task as that member (creator), the others pick the right token by themselves for private tasks and other members' reminders. New entries in a connected member's own to-do list are created with their token as well.
 - **Shopping & food:** `add_shopping_item`, `clear_checked`, `sort_shopping` (give uncategorized items a category), `add_meal`, `meals_to_shopping`, `pantry_to_shopping`, `shopping_to_pantry`, `take_from_pantry`, `take_recipe_from_pantry`, `sync_bring`.
-- **Experimental modules:** `add_budget_entry`, `renew_subscription`, `loan_payment`, `reward_bonus`, `redeem_reward`, `pin_note`, `check_note_item`, `add_vital`, `medication_dose`, `add_nutrition`.
+- **Experimental modules:** `add_budget_entry`, `renew_subscription`, `loan_payment`, `reward_bonus`, `redeem_reward`, `set_reward_goal`, `pin_note`, `check_note_item`, `add_vital`, `medication_dose`, `add_nutrition`, `log_recipe_eaten`.
 - `yuvomi.refresh` forces a refresh.
-- `yuvomi.api_request` calls any `/api/v1/…` path directly. **This is an escape hatch:** only what is part of Yuvomi's OpenAPI specification is a supported contract – anything beyond it may break with any Yuvomi update.
+- `yuvomi.api_request` calls any `/api/v1/…` path directly. **This is an escape hatch:** only what is part of Yuvomi's OpenAPI specification is a supported contract – anything beyond it may break with any Yuvomi update. Since Yuvomi 2.104 some administration (appointing or changing administrators, mail server, WebDAV target, restoring a backup, two-factor) needs a browser sign-in; a token gets 403 with `browser_session_required`.
 
 ## Events
 

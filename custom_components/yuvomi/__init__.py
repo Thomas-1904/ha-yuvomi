@@ -102,6 +102,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: YuvomiConfigEntry) -> bo
         if entry.options.get(CONF_PUSH, True):
             hass.async_create_task(_ensure_push_channel(hass, client, wid), eager_start=False)
 
+    async def _live(_now) -> None:
+        try:
+            await coordinator.async_live_check()
+        except YuvomiError:
+            return
+
+    # Yuvomi 2.104+: change counters of tasks, calendar and points (does nothing on older versions)
+    entry.async_on_unload(async_track_time_interval(hass, _live, timedelta(seconds=FAST_POLL_SECONDS)))
+
     # Schnellprüfung: Änderungszähler der Einkaufslisten alle paar Sekunden (sehr leichtgewichtig).
     if coordinator.on("shopping"):
         async def _fast(_now) -> None:

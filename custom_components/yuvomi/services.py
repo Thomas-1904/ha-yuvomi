@@ -22,7 +22,7 @@ from .api import YuvomiError, as_list, unwrap
 from .const import DOMAIN, RESOURCES
 from .coordinator import YuvomiCoordinator
 from .shopping_cat import category_for, is_uncategorized
-from .util import _ver, echo_body, echo_event, pantry_low
+from .util import _ver, echo_body, echo_event, pantry_low, renew_body
 
 BASE = {vol.Optional("config_entry_id"): cv.string}
 OPT = SupportsResponse.OPTIONAL
@@ -195,6 +195,11 @@ def register_services(hass: HomeAssistant) -> None:
             rule = str(call.data["recurrence"]).strip()
             body["is_recurring"] = True
             body["recurrence_rule"] = rule[6:] if rule.upper().startswith("RRULE:") else rule
+        if call.data.get("routine"):
+            _needs(c, 2, 104)
+            if "recurrence_rule" not in body:
+                raise ServiceValidationError(translation_domain=DOMAIN, translation_key="routine_needs_recurrence")
+            body["is_routine"] = True
         # with member_id the task is created as that member (creator; private tasks belong to them)
         return _resp(call, await _run(c, "POST", "/api/v1/tasks", body, client=_acting(c, call.data.get("member_id"))))
 
@@ -251,6 +256,12 @@ def register_services(hass: HomeAssistant) -> None:
         c = _coordinator(hass, call)
         body = {k: call.data[k] for k in ("title", "meal_type", "notes", "recipe_id", "cook_user_id") if k in call.data}
         body["date"] = str(call.data["date"])
+        if "start_time" in call.data or "duration_minutes" in call.data:
+            _needs(c, 2, 104)
+            if "start_time" in call.data:
+                body["start_time"] = call.data["start_time"].strftime("%H:%M")
+            if "duration_minutes" in call.data:
+                body["duration_minutes"] = call.data["duration_minutes"]
         return _resp(call, await _run(c, "POST", "/api/v1/meals", body))
 
     async def meals_to_shopping(call: ServiceCall) -> None:
@@ -337,6 +348,30 @@ def register_services(hass: HomeAssistant) -> None:
         vol.Optional("priority"): vol.In(["none", "low", "medium", "high", "urgent"]),
         vol.Optional("category"): cv.string, vol.Optional("points"): vol.Coerce(int),
         vol.Optional("visibility"): vol.In(["all", "assignees", "private"]), vol.Optional("recurrence"): cv.string,
+        vol.Optional("routine"): cv.boolean, vol.Optional("member_id"): vol.Coerce(int),
+    }, OPT)
+
+    async def add_task_from_template(call: ServiceCall) -> ServiceResponse:
+        c = _coordinator(hass, call)
+        _needs(c, 2, 104)
+        client = _acting(c, call.data.get("member_id"))
+        wanted = " ".join(call.data["template"].split()).casefold()
+        try:
+            templates = as_list(await client.get("/api/v1/tasks/templates"), "templates")
+        except YuvomiError as err:
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="api_error", translation_placeholders={"error": str(err)}) from err
+        found = next((t for t in templates if " ".join(str(t.get("name") or "").split()).casefold() == wanted), None)
+        found = found or next((t for t in templates if str(t.get("id")) == wanted), None)
+        if found is None:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="template_not_found",
+                translation_placeholders={"names": ", ".join(str(t.get("name")) for t in templates) or "–"},
+            )
+        body = {"visibility": call.data["visibility"]} if "visibility" in call.data else {}
+        return _resp(call, await _run(c, "POST", f"/api/v1/tasks/templates/{found['id']}/tasks", body, client=client))
+
+    reg("add_task_from_template", add_task_from_template, {
+        vol.Required("template"): cv.string, vol.Optional("visibility"): vol.In(["all", "assignees", "private"]),
         vol.Optional("member_id"): vol.Coerce(int),
     }, OPT)
     reg("complete_task", complete_task, {
@@ -354,6 +389,7 @@ def register_services(hass: HomeAssistant) -> None:
         vol.Required("date"): cv.date, vol.Required("title"): cv.string,
         vol.Optional("meal_type", default="dinner"): vol.In(["breakfast", "lunch", "dinner", "snack"]),
         vol.Optional("notes"): cv.string, vol.Optional("recipe_id"): vol.Coerce(int), vol.Optional("cook_user_id"): vol.Coerce(int),
+        vol.Optional("start_time"): cv.time, vol.Optional("duration_minutes"): vol.All(vol.Coerce(int), vol.Range(min=1, max=1440)),
     }, OPT)
     reg("meals_to_shopping", meals_to_shopping, {vol.Required("from_date"): cv.date, vol.Required("to_date"): cv.date, vol.Optional("list_id"): vol.Coerce(int)})
     reg("pantry_to_shopping", pantry_to_shopping, {vol.Optional("list_id"): vol.Coerce(int)})
@@ -410,7 +446,9 @@ def register_services(hass: HomeAssistant) -> None:
 
     async def renew_subscription(call: ServiceCall) -> None:
         c = _coordinator(hass, call)
-        await _run(c, "POST", f"/api/v1/budget/subscriptions/{call.data['subscription_id']}/renew")
+        sub_id = call.data["subscription_id"]
+        sub = next((s for s in c.data.subscriptions if s.get("id") == sub_id), None)
+        await _run(c, "POST", f"/api/v1/budget/subscriptions/{sub_id}/renew", renew_body(sub, c.data.version))
 
     async def loan_payment(call: ServiceCall) -> None:
         c = _coordinator(hass, call)
@@ -449,6 +487,16 @@ def register_services(hass: HomeAssistant) -> None:
         if "user_id" in call.data:
             body["user_id"] = call.data["user_id"]
         await _run(c, "POST", "/api/v1/rewards/redemptions", body)
+
+    async def set_reward_goal(call: ServiceCall) -> None:
+        """The reward a member saves for; without a reward the goal is cleared."""
+        c = _coordinator(hass, call)
+        _needs(c, 2, 102)
+        uid = call.data["user_id"]
+        client = c.member_clients[uid][0] if uid in c.member_clients else c.client  # else it takes an administrator
+        await _run(c, "PUT", f"/api/v1/rewards/participants/{uid}/goal", {"catalog_id": call.data.get("catalog_id")}, client=client)
+
+    reg("set_reward_goal", set_reward_goal, {vol.Required("user_id"): vol.Coerce(int), vol.Optional("catalog_id"): vol.Coerce(int)})
 
     async def dismiss_reminder(call: ServiceCall) -> None:
         c = _coordinator(hass, call)
@@ -555,6 +603,21 @@ def register_services(hass: HomeAssistant) -> None:
         body["consumed_at"] = dt_util.now().strftime("%Y-%m-%dT%H:%M")
         await _run(c, "POST", "/api/v1/health/nutrition/entries", body)
 
+    async def log_recipe_eaten(call: ServiceCall) -> ServiceResponse:
+        """Yuvomi multiplies the recipe's values per portion and writes them into the nutrition log."""
+        c = _coordinator(hass, call)
+        _needs(c, 2, 104)
+        when = call.data.get("consumed_at")
+        body: dict[str, Any] = {k: call.data[k] for k in ("recipe_id", "portions", "meal_type", "user_id") if k in call.data}
+        body["consumed_at"] = (dt_util.as_local(when) if when else dt_util.now()).strftime("%Y-%m-%dT%H:%M")
+        return _resp(call, await _run(c, "POST", "/api/v1/health/nutrition/entries/from-recipe", body))
+
+    reg("log_recipe_eaten", log_recipe_eaten, {
+        vol.Required("recipe_id"): vol.Coerce(int),
+        vol.Optional("portions", default=1): vol.All(vol.Coerce(float), vol.Range(min=0.01, max=99)),
+        vol.Optional("meal_type"): vol.In(["breakfast", "lunch", "dinner", "snack"]),
+        vol.Optional("consumed_at"): cv.datetime, vol.Optional("user_id"): vol.Coerce(int),
+    }, OPT)
     reg("add_vital", add_vital, {
         vol.Required("type"): vol.All(cv.string, vol.Lower, vol.In([*VITAL_TYPES, *VITAL_ALIAS])),
         vol.Optional("value"): vol.Coerce(float), vol.Optional("unit"): cv.string,

@@ -35,7 +35,7 @@ from .const import (
     EVENT_CHANGED,
     MODULES,
 )
-from .util import is_de
+from .util import _ver, is_de
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -111,6 +111,8 @@ class YuvomiData:
     currency: str | None = None
     # Home Assistant runs in German (for texts built from the data)
     german: bool = False
+    # Yuvomi 2.104+: change counter per area (tasks, calendar, rewards), read before the data itself
+    live_versions: dict[str, Any] = field(default_factory=dict)
 
 
 # Sammlungen, für die Änderungsereignisse gefeuert werden: Ressource -> Attribut
@@ -151,6 +153,7 @@ class YuvomiCoordinator(DataUpdateCoordinator[YuvomiData]):
         self._full = True
         self._slow_at = 0.0
         self._day: date | None = None
+        self._live_rewards = False
         self._sem = asyncio.Semaphore(PARALLEL)
         # Additional members connected with their own token: member id -> (client, shared areas)
         self.member_clients: dict[int, tuple[YuvomiClient, frozenset[str]]] = {}
@@ -182,6 +185,25 @@ class YuvomiCoordinator(DataUpdateCoordinator[YuvomiData]):
     async def async_request_refresh(self) -> None:
         """A change (webhook from Yuvomi, a write from HA) reloads everything, not only the fast part."""
         self._full = True
+        await super().async_request_refresh()
+
+    async def async_live_versions(self) -> dict[str, Any]:
+        """Change counter per area (Yuvomi 2.104+), {} when Yuvomi does not offer it."""
+        try:
+            rows = as_list(await self.client.get("/api/v1/dashboard/versions"))
+        except YuvomiApiError:
+            return {}
+        return {str(r["area"]): r.get("version") for r in rows if r.get("area")}
+
+    async def async_live_check(self) -> None:
+        """Small request between two polls: did tasks, events or points change? Then reload the fast part."""
+        before = self.data.live_versions if self.data else {}
+        if not before:
+            return
+        now = await self.async_live_versions()
+        if not now or now == before:
+            return
+        self._live_rewards = self._live_rewards or now.get("rewards") != before.get("rewards")
         await super().async_request_refresh()
 
     async def _gather(self, *coros: Any) -> None:
@@ -236,6 +258,12 @@ class YuvomiCoordinator(DataUpdateCoordinator[YuvomiData]):
     async def _fetch(self, d: YuvomiData, prev: YuvomiData, today: date, full: bool) -> None:
         # Re-read the version with every full refresh and after an outage (Yuvomi restarted for an update)
         d.version = (prev.version if self.last_update_success and not full else None) or await self.client.version()
+
+        # Read the counters first: what changes while the data is being fetched is then noticed next time
+        d.live_versions = {}
+        if _ver(d.version) >= (2, 104) and (full or prev.live_versions):
+            d.live_versions = await self.async_live_versions()
+        live_rewards, self._live_rewards = self._live_rewards, False
 
         async def dashboard() -> None:
             dash = unwrap(await self._opt("dashboard", d, "/api/v1/dashboard", {"events_limit": 12}))
@@ -300,7 +328,9 @@ class YuvomiCoordinator(DataUpdateCoordinator[YuvomiData]):
             setattr(d, attr, as_list(await self._opt(module, d, path, params), *keys))
 
         async def budget() -> None:
-            s = unwrap(await self._opt("budget", d, "/api/v1/budget/summary", {"month": today.strftime("%Y-%m")}))
+            # Since 2.102 the budget month can start on payday; without `month` Yuvomi answers for the current one
+            month = None if _ver(d.version) >= (2, 102) else {"month": today.strftime("%Y-%m")}
+            s = unwrap(await self._opt("budget", d, "/api/v1/budget/summary", month))
             d.budget_summary = s if isinstance(s, dict) else {}
             d.accounts = as_list(await self._opt("budget", d, "/api/v1/budget/accounts"), "accounts")
             raw = unwrap(await self._opt("budget", d, "/api/v1/budget/subscriptions"))
@@ -436,6 +466,8 @@ class YuvomiCoordinator(DataUpdateCoordinator[YuvomiData]):
             jobs.append(simple("housekeeping", "housekeeping", "/api/v1/housekeeping/decay-tasks", None, "tasks"))
         if self.on("reminders"):
             jobs.append(reminders())
+        if self.on("rewards") and live_rewards and not full:
+            jobs.append(rewards())
 
         # Slow part: every SLOW_EVERY, at midnight, and right after any change (webhook / write from HA)
         if full:

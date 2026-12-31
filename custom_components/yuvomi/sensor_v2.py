@@ -22,7 +22,7 @@ from . import leaderboard
 from .coordinator import YuvomiCoordinator, YuvomiData, first, parse_date
 from .entity import YuvomiEntity, module_available
 from .sensor import YuvomiSensorDescription, household_currency
-from .util import pantry_low, rrule_text, txt, warranty_end
+from .util import medication_ended, pantry_low, rrule_text, txt, warranty_end
 
 
 def _f(v: Any) -> float | None:
@@ -199,7 +199,7 @@ def _recurring(d: YuvomiData) -> list[dict[str, Any]]:
         runs = [c for c in d.completions if c.get("series_id") == sid or c.get("task_id") == t.get("id")]
         last = max((_done_dt(c) for c in runs if _done_dt(c)), default=None)
         out.append({
-            "id": t.get("id"), "titel": t.get("title"), "regel": rrule_text(t.get("recurrence_rule"), d.german),
+            "id": t.get("id"), "titel": t.get("title"), "routine": bool(t.get("is_routine")), "regel": rrule_text(t.get("recurrence_rule"), d.german),
             "faellig": t.get("due_date"), "uhrzeit": t.get("due_time"),
             "zugewiesen": [u.get("display_name") for u in t.get("assigned_users") or []],
             "erledigt": len(runs), "zuletzt": last.isoformat() if last else None,
@@ -242,9 +242,33 @@ def _reminder_row(d: YuvomiData, r: dict[str, Any]) -> dict[str, Any]:
         # Yuvomi stores UTC without an offset – give a local timestamp with offset, keep the raw value
         "zeit": _local_iso(r.get("remind_at")),
         "zeit_utc": r.get("remind_at"),
+        "notiz": r.get("note"),
         "fuer_id": owner,
         "fuer": name,
     }
+
+
+def _current_meds(d: YuvomiData) -> list[dict[str, Any]]:
+    today = dt_util.now().date()
+    return [m for m in d.medications if not medication_ended(m, today)]
+
+
+def _cookable(d: YuvomiData, status: str) -> dict[str, str]:
+    return {
+        str(r.get("id")): r.get("title") or r.get("name")
+        for r in d.recipes
+        if (r.get("cookability") or {}).get("status") == status
+    }
+
+
+def _oldest_pantry(d: YuvomiData) -> list[dict[str, Any]]:
+    """What was bought longest ago and is still there (Yuvomi 2.104+ keeps a purchase date)."""
+    rows = [
+        {"name": i.get("name"), "gekauft": i["purchased_on"], "vor_tagen": -(_days(parse_date(i["purchased_on"])) or 0)}
+        for i in d.pantry
+        if i.get("purchased_on") and (_f(i.get("quantity")) or 0) > 0
+    ]
+    return sorted(rows, key=lambda r: r["gekauft"])[:15]
 
 
 SENSORS_V2: tuple[YuvomiSensorDescription, ...] = (
@@ -282,6 +306,7 @@ SENSORS_V2: tuple[YuvomiSensorDescription, ...] = (
         key="pantry_items", translation_key="pantry_items", module="pantry", icon="mdi:fridge-outline",
         state_class=SensorStateClass.MEASUREMENT,
         value_fn=lambda d: len(d.pantry),
+        attrs_fn=lambda d: {"am_laengsten_da": _oldest_pantry(d)},
     ),
     YuvomiSensorDescription(
         key="pantry_low", translation_key="pantry_low", module="pantry", icon="mdi:package-variant-remove",
@@ -293,7 +318,12 @@ SENSORS_V2: tuple[YuvomiSensorDescription, ...] = (
         key="recipes", translation_key="recipes", module="recipes", icon="mdi:book-open-variant",
         state_class=SensorStateClass.MEASUREMENT,
         value_fn=lambda d: len(d.recipes),
-        attrs_fn=lambda d: {"rezepte": {str(r.get("id")): r.get("title") or r.get("name") for r in d.recipes}},
+        attrs_fn=lambda d: {
+            "rezepte": {str(r.get("id")): r.get("title") or r.get("name") for r in d.recipes},
+            # Yuvomi 2.104+, from ingredients linked to a pantry product
+            "kochbar": _cookable(d, "ready"),
+            "es_fehlt_etwas": _cookable(d, "missing"),
+        },
     ),
     YuvomiSensorDescription(
         key="inventory_items", translation_key="inventory_items", module="inventory", icon="mdi:archive-outline",
@@ -371,11 +401,11 @@ SENSORS_V2: tuple[YuvomiSensorDescription, ...] = (
     YuvomiSensorDescription(
         key="meds_due", translation_key="meds_due", module="health", icon="mdi:pill",
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda d: len(d.medications),
+        value_fn=lambda d: len(_current_meds(d)),
         attrs_fn=lambda d: {
             "medikamente": [
-                {"id": m.get("id"), "name": m.get("name"), "vorrat": first(m, "stock", "stock_qty")}
-                for m in d.medications
+                {"id": m.get("id"), "name": m.get("name"), "vorrat": first(m, "stock", "stock_qty", "stock_quantity"), "bis": m.get("end_date")}
+                for m in _current_meds(d)
             ]
         },
     ),
@@ -494,6 +524,9 @@ class SubscriptionSensor(_DynamicSensor):
             "zyklus": first(o, "billing_cycle", "cycle"),
             "status": o.get("status"),
             "in_tagen": _days(self.native_value),
+            # Yuvomi 2.104+
+            "verlaengert_automatisch": bool(o["auto_renew"]) if o.get("auto_renew") is not None else None,
+            "wird_gebucht": bool(o["book_expense"]) if o.get("book_expense") is not None else None,
         }
 
 
@@ -579,7 +612,7 @@ class MedicationSensor(_DynamicSensor):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         o = self._obj() or {}
-        return {"medication_id": self._obj_id, "dosis": o.get("dosage_text"), "einheit": o.get("stock_unit")}
+        return {"medication_id": self._obj_id, "dosis": o.get("dosage_text"), "einheit": o.get("stock_unit"), "bis": o.get("end_date")}
 
 
 class PointsSensor(YuvomiEntity, SensorEntity):
@@ -641,7 +674,7 @@ class MemberSensor(YuvomiEntity, SensorEntity):
         out = []
         for t in self.coordinator.data.tasks:
             ids = [u.get("id") for u in t.get("assigned_users") or []] or ([t.get("assigned_to")] if t.get("assigned_to") else [])
-            if self._mid in ids and t.get("status") != "done":
+            if self._mid in ids and t.get("status") != "done" and not t.get("is_routine"):
                 out.append(t)
         return out
 

@@ -17,7 +17,7 @@ from .api import YuvomiError
 from .const import CONF_BRING_LIST, DOMAIN
 from .coordinator import YuvomiCoordinator
 from .entity import YuvomiEntity, module_available
-from .util import txt
+from .util import renew_body, txt
 
 
 async def async_setup_entry(
@@ -145,7 +145,9 @@ class YuvomiRenewButton(YuvomiEntity, ButtonEntity):
 
     async def async_press(self) -> None:
         try:
-            await self.coordinator.client.post(f"/api/v1/budget/subscriptions/{self._id}/renew")
+            await self.coordinator.client.post(
+                f"/api/v1/budget/subscriptions/{self._id}/renew", renew_body(self._sub(), self.coordinator.data.version)
+            )
         except YuvomiError as err:
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="api_error", translation_placeholders={"error": str(err)}) from err
         await self.coordinator.async_request_refresh()

@@ -39,7 +39,7 @@ def _open_tasks(d: YuvomiData) -> int | None:
     v = d.dashboard.get("openTaskCount")
     if v is not None:
         return int(v)
-    return sum(1 for t in d.tasks if t.get("status") != "done")
+    return sum(1 for t in d.tasks if t.get("status") != "done" and not t.get("is_routine"))
 
 
 def _done_today(d: YuvomiData) -> int:
@@ -57,7 +57,7 @@ def _overdue_tasks(d: YuvomiData) -> int | None:
     return sum(
         1
         for t in d.tasks
-        if t.get("status") != "done" and (parse_date(t.get("due_date")) or date.max) < today
+        if t.get("status") != "done" and not t.get("is_routine") and (parse_date(t.get("due_date")) or date.max) < today
     )
 
 
@@ -88,6 +88,7 @@ def _meal_attrs(d: YuvomiData) -> dict[str, Any]:
                 "mahlzeit": m.get("meal_type"),
                 "titel": m.get("title"),
                 "koch": m.get("cook_name"),
+                "uhrzeit": m.get("start_time"),
             }
             for m in _meals_today(d)
         ],
@@ -276,6 +277,8 @@ SENSORS: tuple[YuvomiSensorDescription, ...] = (
         value_fn=lambda d: _next_birthday(d)[0],
         attrs_fn=lambda d: {
             "name": (_next_birthday(d)[1] or {}).get("name"),
+            # birthday, anniversary, memorial or other yearly day (Yuvomi 2.104+)
+            "art": (_next_birthday(d)[1] or {}).get("kind") or "birthday",
             "in_tagen": (
                 (_next_birthday(d)[0] - dt_util.now().date()).days if _next_birthday(d)[0] else None
             ),
@@ -317,6 +320,8 @@ SENSORS: tuple[YuvomiSensorDescription, ...] = (
             "einnahmen": d.budget_summary.get("income"),
             "saldo": d.budget_summary.get("balance"),
             "kategorien": d.budget_summary.get("byCategory"),
+            # differs from the calendar month when the budget month starts on payday (Yuvomi 2.102+)
+            "zeitraum": d.budget_summary.get("period"),
         },
         module="budget",
     ),

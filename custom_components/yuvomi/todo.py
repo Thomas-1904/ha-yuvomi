@@ -112,6 +112,19 @@ async def async_setup_entry(
     _add_members()
     entry.async_on_unload(coordinator.async_add_listener(_add_members))
 
+    routines_added = False
+
+    @callback
+    def _add_routines() -> None:
+        nonlocal routines_added
+        if routines_added or not module_available(coordinator, "tasks") or _ver(coordinator.data.version) < (2, 104):
+            return
+        routines_added = True
+        async_add_entities([YuvomiRoutinesTodo(coordinator)])
+
+    _add_routines()
+    entry.async_on_unload(coordinator.async_add_listener(_add_routines))
+
 
 def _raise(err: YuvomiError) -> None:
     raise HomeAssistantError(translation_domain=DOMAIN, translation_key="api_error", translation_placeholders={"error": str(err)}) from err
@@ -169,6 +182,10 @@ class YuvomiTasksTodo(YuvomiEntity, TodoListEntity):
                 return mid
         return None
 
+    def _shown(self) -> list[dict[str, Any]]:
+        """Like in Yuvomi, routines are not among the tasks – they have a list of their own."""
+        return [t for t in self.coordinator.data.tasks if not t.get("is_routine")]
+
     def _task(self, uid: str) -> dict[str, Any] | None:
         for task in self.coordinator.data.tasks:
             if str(task.get("id")) == str(uid):
@@ -178,7 +195,7 @@ class YuvomiTasksTodo(YuvomiEntity, TodoListEntity):
     @property
     def todo_items(self) -> list[TodoItem]:
         items = []
-        for t in self.coordinator.data.tasks:
+        for t in self._shown():
             items.append(
                 TodoItem(
                     uid=str(t.get("id")),
@@ -198,14 +215,8 @@ class YuvomiTasksTodo(YuvomiEntity, TodoListEntity):
     def extra_state_attributes(self) -> dict[str, Any]:
         """Zuweisung, Priorität und Kategorie je Aufgabe (für Karten und Automationen)."""
         details = {}
-        for t in self.coordinator.data.tasks:
-            assigned = t.get("assigned_to")
-            if not isinstance(assigned, list):
-                assigned = [assigned] if assigned else []
-            names = [
-                self.coordinator.member_name(a.get("id") if isinstance(a, dict) else a)
-                for a in assigned
-            ]
+        for t in self._shown():
+            names = [self.coordinator.member_name(i) for i in assignees(t)]
             details[str(t.get("id"))] = {
                 "zugewiesen": [n for n in names if n],
                 "prioritaet": t.get("priority"),
@@ -355,6 +366,30 @@ class YuvomiMemberTasksTodo(YuvomiTasksTodo):
         except YuvomiError as err:
             _raise(err)
         await self.coordinator.async_request_refresh()
+
+
+class YuvomiRoutinesTodo(YuvomiTasksTodo):
+    """Routines (Yuvomi 2.104+): repeating tasks that never become overdue. Create them with `yuvomi.add_task`."""
+
+    _attr_translation_key = "routines"
+    _attr_icon = "mdi:calendar-refresh-outline"
+    _attr_supported_features = (
+        TodoListEntityFeature.UPDATE_TODO_ITEM
+        | TodoListEntityFeature.DELETE_TODO_ITEM
+        | TodoListEntityFeature.SET_DUE_DATE_ON_ITEM
+        | TodoListEntityFeature.SET_DUE_DATETIME_ON_ITEM
+        | TodoListEntityFeature.SET_DESCRIPTION_ON_ITEM
+    )
+
+    def __init__(self, coordinator: YuvomiCoordinator) -> None:
+        YuvomiEntity.__init__(self, coordinator, "todo_routines", "tasks")
+
+    def _shown(self) -> list[dict[str, Any]]:
+        return [t for t in self.coordinator.data.tasks if t.get("is_routine")]
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {"aufgaben": super().extra_state_attributes["aufgaben"]}
 
 
 class YuvomiShoppingTodo(YuvomiEntity, TodoListEntity):

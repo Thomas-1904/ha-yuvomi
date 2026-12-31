@@ -175,6 +175,9 @@
       },
       "housekeeping": {
         "name": "Cleaning plan"
+      },
+      "routines": {
+        "name": "Routines"
       }
     },
     "calendar": {
@@ -568,7 +571,7 @@
           "description": ""
         },
         "recurrence": {
-          "name": "Wiederholung (RRULE)",
+          "name": "Recurrence (RRULE)",
           "description": "RRULE, e.g. FREQ=WEEKLY;BYDAY=MO"
         },
         "config_entry_id": {
@@ -582,6 +585,10 @@
         "member_id": {
           "name": "Member",
           "description": "Create the task as this member (member id; needs their token under Options → Additional members). They become its creator, so a private task belongs to them."
+        },
+        "routine": {
+          "name": "Routine",
+          "description": "A repeating task that never becomes overdue; needs a recurrence (Yuvomi 2.104+)."
         }
       }
     },
@@ -686,6 +693,14 @@
         "config_entry_id": {
           "name": "Instance",
           "description": "Only with several instances"
+        },
+        "start_time": {
+          "name": "Start time",
+          "description": "Own time of the meal (Yuvomi 2.104+)"
+        },
+        "duration_minutes": {
+          "name": "Duration",
+          "description": "Minutes (Yuvomi 2.104+)"
         }
       }
     },
@@ -1224,6 +1239,76 @@
           "description": "Only with several instances"
         }
       }
+    },
+    "add_task_from_template": {
+      "name": "Add task from template",
+      "description": "Creates a task with its sub-steps from a task template saved in Yuvomi (2.104+).",
+      "fields": {
+        "template": {
+          "name": "Template",
+          "description": "Name or ID of the template"
+        },
+        "visibility": {
+          "name": "Visibility",
+          "description": "Ignored for a private template"
+        },
+        "member_id": {
+          "name": "Member",
+          "description": "Create the task as this member (needs their token)"
+        },
+        "config_entry_id": {
+          "name": "Instance",
+          "description": "Only with several instances"
+        }
+      }
+    },
+    "set_reward_goal": {
+      "name": "Set savings goal",
+      "description": "Chooses the reward a member is saving for (Yuvomi 2.102+). Without a reward the goal is cleared.",
+      "fields": {
+        "user_id": {
+          "name": "User ID",
+          "description": ""
+        },
+        "catalog_id": {
+          "name": "Reward ID",
+          "description": "Empty = no goal"
+        },
+        "config_entry_id": {
+          "name": "Instance",
+          "description": "Only with several instances"
+        }
+      }
+    },
+    "log_recipe_eaten": {
+      "name": "Log recipe as eaten",
+      "description": "Writes the nutrition values of a recipe into the nutrition log (Yuvomi 2.104+). The recipe needs values per portion and a number of portions.",
+      "fields": {
+        "recipe_id": {
+          "name": "Recipe ID",
+          "description": "See the attribute of the recipes sensor"
+        },
+        "portions": {
+          "name": "Portions",
+          "description": "How many were eaten"
+        },
+        "meal_type": {
+          "name": "Meal",
+          "description": ""
+        },
+        "consumed_at": {
+          "name": "When",
+          "description": "Empty = now"
+        },
+        "user_id": {
+          "name": "User ID",
+          "description": "For somebody you care for"
+        },
+        "config_entry_id": {
+          "name": "Instance",
+          "description": "Only with several instances"
+        }
+      }
     }
   },
   "issues": {
@@ -1314,6 +1399,12 @@
     },
     "item_or_name": {
       "message": "Provide item_id or name."
+    },
+    "routine_needs_recurrence": {
+      "message": "A routine needs a recurrence, e.g. FREQ=DAILY."
+    },
+    "template_not_found": {
+      "message": "Template not found. Available: {names}"
     }
   }
 }

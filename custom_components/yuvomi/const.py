@@ -72,6 +72,7 @@ MODULES: dict[str, tuple[str, bool]] = {
 RESOURCES: dict[str, tuple[str, str, str, str]] = {
     "task": ("tasks", "/api/v1/tasks", "/api/v1/tasks/{id}", "PUT"),
     "task_comment": ("tasks", "/api/v1/tasks/{parent_id}/comments", "/api/v1/tasks/{parent_id}/comments/{id}", "PATCH"),
+    "task_template": ("tasks", "/api/v1/tasks/templates", "/api/v1/tasks/templates/{id}", "PUT"),
     "task_category": ("tasks", "/api/v1/tasks/categories", "/api/v1/tasks/categories/{id}", "PUT"),
     "shopping_list": ("shopping", "/api/v1/shopping", "/api/v1/shopping/{id}", "PUT"),
     "shopping_item": ("shopping", "/api/v1/shopping/{parent_id}/items", "/api/v1/shopping/items/{id}", "PATCH"),

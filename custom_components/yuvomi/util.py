@@ -29,7 +29,16 @@ def rrule_text(rule: str | None, de: bool = True) -> str | None:
         return rule
     once, many = units[:2] if de else units[2:]
     text = once if n == 1 else f"{'alle' if de else 'every'} {n} {many}"
-    days = [(_DAYS.get(d[-2:], d) if de else d[-2:].capitalize()) for d in parts.get("BYDAY", "").split(",") if d]
+    pos = parts.get("BYSETPOS", "")
+    days = []
+    for day in (x for x in parts.get("BYDAY", "").split(",") if x):
+        label = _DAYS.get(day[-2:], day) if de else day[-2:].capitalize()
+        nth = day[:-2] or pos  # '3SU' or 'SU' with BYSETPOS=3: the third Sunday of the month
+        if nth == "-1":
+            label = f"{'letzter' if de else 'last'} {label}"
+        elif nth.isdigit():
+            label = f"{nth}. {label}"
+        days.append(label)
     if days:
         text += f" ({', '.join(days)})"
     if day := parts.get("BYMONTHDAY"):
@@ -137,3 +146,15 @@ def warranty_end(item: dict) -> date | None:
     y, m = divmod(bought.month - 1 + int(months), 12)
     y, m = bought.year + y, m + 1
     return date(y, m, min(bought.day, monthrange(y, m)[1]))
+
+
+def renew_body(sub: dict | None, version: str | None) -> dict | None:
+    """Name the due date that is paid (Yuvomi 2.104+): a second tap then books nothing twice."""
+    due = str((sub or {}).get("next_payment_date") or "")[:10]
+    return {"due_date": due} if due and _ver(version) >= (2, 104) else None
+
+
+def medication_ended(med: dict, today: date) -> bool:
+    """`end_date` is the last day a medication is taken (Yuvomi 2.102+)."""
+    end = dt_util.parse_date(str(med.get("end_date") or "")[:10])
+    return end is not None and end < today

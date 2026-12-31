@@ -74,10 +74,11 @@ Mit echten Daten getestet: Aufgaben, Einkaufslisten, Vorrat, Familienkalender, E
 | Modul | Entitäten |
 |---|---|
 | Aufgaben | To-do-Liste (anlegen, bearbeiten, abhaken mit „erledigt von“, Fälligkeit mit Uhrzeit, Beschreibung, Wiederholung; Mitglieder, Zuweisung, Priorität, Punkte, Ersteller als Attribute), zusätzlich je Mitglied eine eigene To-do-Liste („Aufgaben Sam“: nur deren Aufgaben; neue Einträge werden zugewiesen), Sensoren offen / überfällig / heute erledigt / diese Woche / 30 Tage / Serie / wiederkehrende Aufgaben, ein Sensor je Mitglied, *Rangliste* (Wochensieger; Woche/Monat mit Punkten und Aufgaben als Attribute) und *Punkte Woche* je Mitglied – aus Yuvomis Punktekonto, falls genutzt, sonst aus den Punkten erledigter Aufgaben, Binärsensor überfällig |
+| Routinen (Yuvomi 2.104+) | Eigene To-do-Liste „Routinen“: wiederkehrende Aufgaben, die nie überfällig werden. Wie in Yuvomi stehen sie nicht zwischen den Aufgaben. Anlegen mit `yuvomi.add_task` und `routine: true` |
 | Einkaufslisten | Je Yuvomi-Liste eine To-do-Liste („Milch (2 l)“ setzt die Menge; nach Kategorien in Yuvomis Reihenfolge sortiert; neue Artikel bekommen automatisch eine Kategorie – aus dem eigenen Verlauf in Yuvomi oder einer Liste gängiger Artikel), Sensor offene Artikel |
 | Familienkalender | Kalender (lesen, anlegen, bearbeiten, löschen inkl. Serien; wiederkehrende Termine werden in Yuvomi bearbeitet), Sensor anstehende Termine |
 | Essensplan | Kalender (Mahlzeitart in der Beschreibung; neue Einträge legen Essen an – die Uhrzeit bestimmt die Mahlzeit, Beschreibung = Notiz), Knopf *Zutaten der Woche auf die Einkaufsliste* (nächste 7 Tage, auf die Bring-Liste falls eingerichtet, sonst die erste Liste), Sensor „Essen heute“ (Woche als Attribut) |
-| Rezepte | Sensor mit allen Rezepten |
+| Rezepte | Sensor mit allen Rezepten; welche mit dem Vorrat gehen als Attribut `kochbar` (Yuvomi 2.104+, Zutaten müssen einem Vorratsprodukt zugeordnet sein) |
 | Vorrat | To-do-Liste (Fälligkeit = MHD, abhaken = aufgebraucht), Sensoren Artikel / knapp / läuft ab, Binärsensor abgelaufen |
 | Inventar & Wartung | Sensor Inventar, Sensor je Gegenstand mit nächster Wartung, Knopf „Erledigt“, Kalender „Fristen & Wartung“ |
 | Putzplan & Haushaltshilfe | To-do-Liste *Putzplan* (fällige Aufgaben offen, abhaken = erledigt; neuer Eintrag mit Beschreibung `Bereich · 7` setzt Bereich und Intervall in Tagen), Sensor fällige Putzaufgaben (alle Aufgaben mit Bereich, Intervall, zuletzt erledigt, Status als Attribute), Knopf „Erledigt“ je Aufgabe, Binärsensor Haushaltshilfe da |
@@ -113,7 +114,7 @@ Einstellungen → Geräte & Dienste → Yuvomi → *Konfigurieren*:
 ## Aktuell halten
 
 - **Abfrage** aller aktiven Module im eingestellten Intervall.
-- **Änderungszähler:** Alle 15 s liest die Integration `/api/v1/shopping/versions` (eine sehr kleine Anfrage) und aktualisiert sofort, wenn sich eine Liste geändert hat.
+- **Änderungszähler:** Alle 15 s liest die Integration `/api/v1/shopping/versions` (eine sehr kleine Anfrage) und aktualisiert sofort, wenn sich eine Liste geändert hat. Ab Yuvomi 2.104 gilt das ebenso für Aufgaben, Termine und Punkte (`/api/v1/dashboard/versions`) – Änderungen sind auch ohne Webhook nach etwa 15 s da.
 - **Benachrichtigungskanal (empfohlen):** Yuvomi meldet seine Benachrichtigungen an einen Home-Assistant-Webhook; jede kommt als Ereignis `yuvomi_webhook` an und löst eine sofortige Aktualisierung aus. Kommen die Webhooks zuverlässig an, kann das Abfrageintervall großzügiger sein.
   - *Von Hand (empfohlen):* Einstellungen → Geräte & Dienste → Yuvomi → *Konfigurieren* öffnen. Der Dialog zeigt die Webhook-Adresse. In Yuvomi als Administrator einen Benachrichtigungskanal vom Typ *Webhook* mit dieser Adresse anlegen. Die Integration läuft dabei weiter mit eingeschränktem Token. Die Adresse wie ein Passwort behandeln – sie erscheint nur für Administratoren in diesem Dialog, nie in einer Entität. Ist sie doch einmal nach außen gelangt, dort *Neue Webhook-Adresse erzeugen* anhaken und die neue Adresse in Yuvomi eintragen.
   - *Automatisch (bequemere Alternative):* Die Option *Sofort-Aktualisierung* legt einen Kanal vom Typ *Webhook* namens „Home Assistant“ an. Dafür braucht es ein Administrator-Token ohne Scopes, das vollen Zugriff auf alle Familiendaten hat und dauerhaft in Home Assistant liegt.
@@ -128,12 +129,12 @@ In den Optionen lässt sich eine beliebige To-do-Liste aus Home Assistant (z. B.
 ## Dienste
 
 - **Generisch** für jede Ressource der API: `yuvomi.create`, `yuvomi.get`, `yuvomi.update` (führt mit dem aktuellen Stand zusammen), `yuvomi.delete`. Unterobjekte brauchen eine `parent_id` (z. B. die Liste bei `shopping_item`).
-- **Aufgaben & Haushalt:** `add_task`, `complete_task`, `complete_housekeeping`, `housekeeper_check`, `complete_inventory_date`, `dismiss_reminder`.
+- **Aufgaben & Haushalt:** `add_task`, `add_task_from_template`, `complete_task`, `complete_housekeeping`, `housekeeper_check`, `complete_inventory_date`, `dismiss_reminder`.
 - **Verfügbarkeit (Yuvomi 2.98+):** `set_availability` (Status, optionale Notiz, Dauer oder Endzeit – ohne beides bis Mitternacht) und `clear_availability`. Yuvomi erlaubt nur, den eigenen Status zu ändern – die Dienste wirken also auf das Konto des Hauptschlüssels oder, mit `member_id`, auf ein unter *Weitere Mitglieder* verbundenes Mitglied. Auch `add_task`, `complete_task` und `dismiss_reminder` kennen `member_id` – `add_task` legt die Aufgabe dann als dieses Mitglied an (Ersteller), die anderen wählen bei privaten Aufgaben und Erinnerungen anderer den passenden Schlüssel selbst. Neue Einträge in der eigenen To-do-Liste eines verbundenen Mitglieds werden ebenfalls mit dessen Schlüssel angelegt.
 - **Einkauf & Essen:** `add_shopping_item`, `clear_checked`, `sort_shopping` (Artikeln ohne Kategorie eine geben), `add_meal`, `meals_to_shopping`, `pantry_to_shopping`, `shopping_to_pantry`, `take_from_pantry`, `take_recipe_from_pantry`, `sync_bring`.
-- **Experimentelle Module:** `add_budget_entry`, `renew_subscription`, `loan_payment`, `reward_bonus`, `redeem_reward`, `pin_note`, `check_note_item`, `add_vital`, `medication_dose`, `add_nutrition`.
+- **Experimentelle Module:** `add_budget_entry`, `renew_subscription`, `loan_payment`, `reward_bonus`, `redeem_reward`, `set_reward_goal`, `pin_note`, `check_note_item`, `add_vital`, `medication_dose`, `add_nutrition`, `log_recipe_eaten`.
 - `yuvomi.refresh` erzwingt einen Abruf.
-- `yuvomi.api_request` ruft beliebige `/api/v1/…`-Pfade direkt auf. **Das ist ein Notausgang:** Verbindlich ist nur, was in Yuvomis OpenAPI-Spezifikation steht – alles darüber hinaus kann mit jedem Yuvomi-Update brechen.
+- `yuvomi.api_request` ruft beliebige `/api/v1/…`-Pfade direkt auf. **Das ist ein Notausgang:** Verbindlich ist nur, was in Yuvomis OpenAPI-Spezifikation steht – alles darüber hinaus kann mit jedem Yuvomi-Update brechen. Seit Yuvomi 2.104 verlangt manche Verwaltung (Administratoren ernennen oder ändern, Mailserver, WebDAV-Ziel, Backup zurückspielen, Zwei-Faktor) eine Anmeldung im Browser; ein Token bekommt dort 403 mit `browser_session_required`.
 
 ## Ereignisse
 
